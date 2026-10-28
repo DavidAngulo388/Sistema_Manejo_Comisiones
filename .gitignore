@@ -1,1 +1,6 @@
 .venv
+
+# Documentos personales
+*.pdf
+*.docx
+__pycache__/

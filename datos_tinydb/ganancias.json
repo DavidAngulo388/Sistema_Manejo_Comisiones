@@ -1,0 +1,80 @@
+{
+  "contadores": {
+    "1": {
+      "nombre": "folio",
+      "ultimo": 7
+    }
+  },
+  "_default": {
+    "1": {
+      "folio": "00001",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Dbujo de OC",
+      "cliente": "Ivana",
+      "tipo": "Full color",
+      "precio": 15000,
+      "fecha_limite": "2026-09-20",
+      "fecha_pago": "2026-09-08"
+    },
+    "2": {
+      "folio": "00002",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Boceto de mascota",
+      "cliente": "David",
+      "tipo": "Sketch",
+      "precio": 4000,
+      "fecha_limite": "2026-09-25",
+      "fecha_pago": "2026-09-17"
+    },
+    "3": {
+      "folio": "00003",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Icono para Twitch",
+      "cliente": "Jovanna",
+      "tipo": "Flat color",
+      "precio": 8500,
+      "fecha_limite": "2026-10-05",
+      "fecha_pago": "2026-09-29"
+    },
+    "4": {
+      "folio": "00004",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Personaje chistoso",
+      "cliente": "Axel",
+      "tipo": "Semi full",
+      "precio": 6700,
+      "fecha_limite": "2026-10-10",
+      "fecha_pago": "2026-10-03"
+    },
+    "5": {
+      "folio": "00005",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Ilustración de portada",
+      "cliente": "Ana Paulina",
+      "tipo": "Full color",
+      "precio": 16000,
+      "fecha_limite": "2026-10-31",
+      "fecha_pago": "2026-10-14"
+    },
+    "6": {
+      "folio": "00006",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Boceto de pareja",
+      "cliente": "Angel",
+      "tipo": "Sketch",
+      "precio": 3500,
+      "fecha_limite": "2026-11-05",
+      "fecha_pago": null
+    },
+    "7": {
+      "folio": "00007",
+      "registro": "2026-10-27T19:45:31",
+      "nombre": "Emotes de stream",
+      "cliente": "Isaac",
+      "tipo": "Flat color",
+      "precio": 9500,
+      "fecha_limite": "2026-11-15",
+      "fecha_pago": null
+    }
+  }
+}
