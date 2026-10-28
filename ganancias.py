@@ -69,6 +69,14 @@ def validar_fecha(texto, campo):
         raise ValueError(f"La {campo} debe tener el formato AAAA-MM-DD")
 
 
+def validar_fecha_pago(texto):
+    """Como validar_fecha(), pero el pago no puede ser en el futuro."""
+    fecha = validar_fecha(texto, "fecha de pago")
+    if fecha and fecha > date.today().isoformat():
+        raise ValueError("La fecha de pago no puede ser posterior a hoy")
+    return fecha
+
+
 # ---------- Registro ----------
 
 def siguiente_folio(db):
@@ -99,11 +107,31 @@ def registrar(nombre, cliente, tipo, precio, fecha_limite=None, fecha_pago=None)
     db = base()
     comision = Comision(nombre, cliente, tipo, precio,
                         fecha_limite=validar_fecha(fecha_limite, "fecha límite"),
-                        fecha_pago=validar_fecha(fecha_pago, "fecha de pago"),
+                        fecha_pago=validar_fecha_pago(fecha_pago),
                         folio=siguiente_folio(db),
                         registro=datetime.now().isoformat(timespec="seconds"))
     db.insert(comision.__dict__)
     return comision
+
+
+# ---------- Pago (HU7) ----------
+
+def _actualizar(folio, cambios):
+    if not base().update(cambios, Query().folio == folio):
+        raise ValueError(f"No existe la comisión con folio {folio}")
+
+
+def marcar_pagada(folio, fecha_pago):
+    """Etiqueta la comisión como pagada en `fecha_pago` ("AAAA-MM-DD")."""
+    fecha = validar_fecha_pago(fecha_pago)
+    if not fecha:
+        raise ValueError("Falta la fecha de pago")
+    _actualizar(folio, {"fecha_pago": fecha})
+
+
+def quitar_pago(folio):
+    """Regresa la comisión a "por cobrar" (para corregir un pago marcado por error)."""
+    _actualizar(folio, {"fecha_pago": None})
 
 
 # ---------- Consultas ----------
@@ -128,3 +156,11 @@ def meses():
 
 def total(comisiones):
     return sum(c.precio for c in comisiones)
+
+
+def adeudos_por_cliente():
+    """{cliente: centavos que debe}, del que más debe al que menos."""
+    adeudos = {}
+    for c in por_cobrar():
+        adeudos[c.cliente] = adeudos.get(c.cliente, 0) + c.precio
+    return dict(sorted(adeudos.items(), key=lambda par: par[1], reverse=True))

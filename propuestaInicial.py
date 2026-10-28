@@ -1,3 +1,4 @@
+from datetime import date
 from nicegui import ui
 import ganancias
 
@@ -48,7 +49,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4"):
             except ValueError as error:
                 ui.notify(str(error), type="warning")
                 return
-            ui.notify(f"Comisión registrada con folio {comision.folio}", type="positive")
+            global mes_visible
+            mes_visible = comision.mes() or POR_COBRAR  # mostrar donde quedó
+            destino     = titulo(mes_visible) if comision.pagada() else "Por cobrar"
+            ui.notify(f"Comisión registrada con folio {comision.folio} en {destino}",
+                      type="positive")
             nombre.value       = ""
             cliente.value      = ""
             precio.value       = 0
@@ -65,12 +70,23 @@ with ui.column().classes("max-w-2xl mx-auto p-4"):
             mes_visible = e.value
             historial.refresh()
 
+        global mes_visible
         opciones = {POR_COBRAR: "Por cobrar"} | {m: titulo(m) for m in ganancias.meses()}
+        if mes_visible not in opciones:  # el mes se quedó sin pagos
+            mes_visible = POR_COBRAR
         with ui.element("div").classes("w-full overflow-x-auto"):
             ui.toggle(opciones, value=mes_visible, on_change=cambiar_mes).props("no-wrap")
 
         if mes_visible == POR_COBRAR:
             comisiones = ganancias.por_cobrar()
+            adeudos    = ganancias.adeudos_por_cliente()
+            if adeudos:
+                with ui.card().classes("w-full bg-amber-50"):
+                    ui.label("Clientes que te deben").classes("font-bold")
+                    for cliente_deudor, monto in adeudos.items():
+                        with ui.row().classes("w-full justify-between"):
+                            ui.label(cliente_deudor)
+                            ui.label(ganancias.formato_dinero(monto))
         else:
             comisiones = ganancias.del_mes(mes_visible)
 
@@ -86,11 +102,44 @@ with ui.column().classes("max-w-2xl mx-auto p-4"):
                         if c.fecha_limite:
                             ui.label(f"Límite: {c.fecha_limite}")
                         ui.label(f"Pago: {c.fecha_pago}" if c.pagada() else "Sin pagar")
-                    ui.label(ganancias.formato_dinero(c.precio)).classes("text-lg")
+                    with ui.column().classes("gap-0 items-end"):
+                        ui.label(ganancias.formato_dinero(c.precio)).classes("text-lg")
+                        if c.pagada():
+                            ui.button("Quitar pago",
+                                      on_click=lambda c=c: quitar_pago(c)).props("flat dense size=sm")
+                        else:
+                            ui.button("Marcar pagada",
+                                      on_click=lambda c=c: dialogo_pago(c)).props("dense size=sm")
 
-        ui.label(f"{len(comisiones)} comisiones, "
+        ui.label(f"Total: {len(comisiones)} comisiones, "
                  f"{ganancias.formato_dinero(ganancias.total(comisiones))}").classes("text-gray-600")
+
+    def dialogo_pago(comision):
+        with ui.dialog() as dialogo, ui.card():
+            ui.label(f"¿Cuándo pagó {comision.cliente} \"{comision.nombre}\"?")
+            fecha = ui.date_input("Fecha de pago", value=date.today().isoformat())
+
+            def confirmar():
+                try:
+                    ganancias.marcar_pagada(comision.folio, fecha.value)
+                except ValueError as error:
+                    ui.notify(str(error), type="warning")
+                    return
+                dialogo.close()
+                ui.notify(f"#{comision.folio} marcada como pagada, pasó a "
+                          f"{titulo(fecha.value[:7])}", type="positive")
+                historial.refresh()
+
+            with ui.row():
+                ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                ui.button("Confirmar", on_click=confirmar)
+        dialogo.open()
+
+    def quitar_pago(comision):
+        ganancias.quitar_pago(comision.folio)
+        ui.notify(f"#{comision.folio} regresó a por cobrar")
+        historial.refresh()
 
     historial()
 
-ui.run(title="Comisiones", port=8081, reload=False)
+ui.run(title="Comisiones", port=8081, reload=True)
