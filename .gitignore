@@ -6,4 +6,4 @@
 __pycache__/
 
 # Archivos de respaldo de TinyDB
-*.json
+datos_tinydb/
