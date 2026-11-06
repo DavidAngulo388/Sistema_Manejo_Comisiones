@@ -1,10 +1,17 @@
 from datetime import date
-from nicegui import ui
+from nicegui import run, ui
+import datos_prueba
 import ganancias
+import gestionmensual
 
-MESES      = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
-              "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 POR_COBRAR = "por_cobrar"
+SIN_FECHA = "sin_fecha"
+COMPLETAS = "completadas"
+PENDIENTES = "pendientes"  # por hacer: sin iniciar o en proceso
+# Color de fondo de cada comisión según su estado de progreso
+# (entregado = verde apagado #ACD19C)
+COLOR_ESTADO = {"sin_iniciar": "bg-gray-200", "en_proceso": "bg-yellow-100", "terminado": "bg-green-100", "entregado": "bg-[#ACD19C]", "cancelado": "bg-red-200"}
 
 
 def titulo(mes):
@@ -12,134 +19,434 @@ def titulo(mes):
     return f"{MESES[int(numero)]} {anio}"
 
 
+def describir_extra(extra, comision):
+    """Texto de un costo extra, ej. "+ Personaje extra: $50.00 × 2 por página = $300.00" """
+    moneda = comision.moneda
+    singular = ganancias.UNIDAD[comision.producto][0]
+    if extra["tipo"] == "porcentaje":
+        valor = f"{extra['valor']} % del precio de cada {singular}"
+    else:
+        valor = f"{ganancias.formato_dinero(extra['valor'], moneda)} por {singular}"
+    veces = f" × {extra['veces']}" if extra["veces"] > 1 else ""
+    total = sum(ganancias.monto_extra(extra, p) for p in comision.precios)
+    return f"+ {extra['nombre']}: {valor}{veces} = {ganancias.formato_dinero(total, moneda)}"
+
+
+class EditorPrecios:
+    """Campo de cantidad y un precio independiente para cada unidad o página."""
+
+    def __init__(self, producto, precios=(0,)):
+        self.producto = producto
+        self.valores = [p / 100 for p in precios]
+        self.activo = True
+        self.cantidad = ui.number(value=len(self.valores), min=1, step=1, precision=0, on_change=self._cambiar_cantidad).classes("w-28")
+        self.campos = ui.column().classes("w-full gap-1")
+        self._dibujar()
+
+    def _cambiar_cantidad(self, e):
+        n = int(e.value or 0)
+        if n < 1 or n == len(self.valores):
+            return
+        # las nuevas copian el precio de la última, porque casi siempre se repite
+        self.valores = self.valores[:n] + [self.valores[-1]] * (n - len(self.valores))
+        self._dibujar()
+
+    def _dibujar(self):
+        singular, plural = ganancias.UNIDAD[self.producto]
+        self.cantidad.props(f'label="{plural.capitalize()}"')
+        self.campos.clear()
+        with self.campos:
+            for i, valor in enumerate(self.valores):
+                guardar = lambda e, i=i: self.valores.__setitem__(i, e.value)
+                campo = ui.number(f"Precio {singular} {i + 1}", value=valor, min=0, step=0.01, on_change=guardar).classes("w-full")
+                campo.set_enabled(self.activo)
+
+    def cambiar_producto(self, producto):
+        self.producto = producto
+        self._dibujar()
+
+    def desactivar(self):
+        self.activo = False
+        self.cantidad.disable()
+        self._dibujar()
+
+    def reiniciar(self):
+        self.valores = [0]
+        self.cantidad.value = 1
+        self._dibujar()
+
+    def precios(self):
+        """Precios en centavos (lanza ValueError si alguno es inválido)."""
+        return [ganancias.a_centavos(v or 0) for v in self.valores]
+
+
+def montos(por_moneda):
+    """{"MXN": 1000, "USD": 500} -> "$10.00 + US$5.00" """
+    return " + ".join(ganancias.formato_dinero(v, m) for m, v in por_moneda.items()) or ganancias.formato_dinero(0)
+
+
+# Sin animaciones: etiquetas de los campos fijas arriba y sin transiciones
+for elemento in (ui.input, ui.number, ui.select, ui.date_input):
+    elemento.default_props("stack-label")
+ui.add_css("*, *::before, *::after { transition: none !important; animation: none !important; }")
+
+
 if not ganancias.todas():
-    for datos in [("Dbujo de OC", "Ivana", "Full color", 15000, "2026-09-20", "2026-09-08"),
-                  ("Boceto de mascota", "David", "Sketch", 4000, "2026-09-25", "2026-09-17"),
-                  ("Icono para Twitch", "Jovanna", "Flat color", 8500, "2026-10-05", "2026-09-29"),
-                  ("Personaje chistoso", "Axel", "Semi full", 6700, "2026-10-10", "2026-10-03"),
-                  ("Ilustración de portada", "Ana Paulina", "Full color", 16000, "2026-10-31", "2026-10-14"),
-                  ("Boceto de pareja", "Angel", "Sketch", 3500, "2026-11-05", None),
-                  ("Emotes de stream", "Isaac", "Flat color", 9500, "2026-11-15", None)]:
-        ganancias.registrar(*datos)
+    datos_prueba.cargar()
 
-meses_pagados = ganancias.meses()
-mes_visible   = meses_pagados[0] if meses_pagados else POR_COBRAR
+meses_comisiones = ganancias.meses()
+mes_visible = meses_comisiones[0] if meses_comisiones else POR_COBRAR
+mes_gestion = None  # mes elegido en Gestión mensual
 
 
-with ui.column().classes("max-w-2xl mx-auto p-4"):
+with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
-    ui.label("Comisiones").classes("text-3xl")
+    with ui.row().classes("w-full no-wrap"):
+        boton_comisiones = ui.button("Comisiones", on_click=lambda: mostrar("comisiones")).classes("grow")
+        boton_gestion = ui.button("Gestión mensual", on_click=lambda: mostrar("gestion")).classes("grow")
 
-    with ui.card().classes("w-full"):
-        nombre       = ui.input("Nombre de la comisión").classes("w-full")
-        cliente      = ui.input("Nombre del cliente").classes("w-full")
-        tipo         = ui.select(ganancias.TIPOS, label="Tipo de producto",
-                                 value=ganancias.TIPOS[0]).classes("w-full")
-        precio       = ui.number("Precio", value=0, min=0, step=0.01,
-                                 prefix="$").classes("w-full")
-        fecha_limite = ui.date_input("Fecha límite (opcional)", value="").classes("w-full")
-        fecha_pago   = ui.date_input("Fecha de pago (vacía si aún no paga)",
-                                     value="").classes("w-full")
+    # ---------- Sección Comisiones ----------
+    with ui.column().classes("w-full") as seccion_comisiones:
 
-        def registrar():
-            try:
-                comision = ganancias.registrar(nombre.value, cliente.value, tipo.value,
-                                               ganancias.a_centavos(precio.value or 0),
-                                               fecha_limite.value, fecha_pago.value)
-            except ValueError as error:
-                ui.notify(str(error), type="warning")
-                return
-            global mes_visible
-            mes_visible = comision.mes() or POR_COBRAR  # mostrar donde quedó
-            destino     = titulo(mes_visible) if comision.pagada() else "Por cobrar"
-            ui.notify(f"Comisión registrada con folio {comision.folio} en {destino}",
-                      type="positive")
-            nombre.value       = ""
-            cliente.value      = ""
-            precio.value       = 0
-            fecha_limite.value = ""
-            fecha_pago.value   = ""
-            historial.refresh()
+        ui.label("Comisiones").classes("text-3xl")
 
-        ui.button("Registrar", on_click=registrar).classes("w-full")
+        with ui.card().classes("w-full"):
+            nombre = ui.input("Nombre de la comisión").classes("w-full")
+            cliente = ui.input("Nombre del cliente").classes("w-full")
+            with ui.row().classes("w-full no-wrap"):
+                producto = ui.select(list(ganancias.PRODUCTOS), label="Producto", value="Ilustración").classes("grow")
+                variante = ui.select(ganancias.PRODUCTOS["Ilustración"], label="Variante", value=ganancias.PRODUCTOS["Ilustración"][0]).classes("grow")
+            moneda = ui.select(ganancias.MONEDAS, label="Moneda", value="MXN").classes("w-24")
+            precios = EditorPrecios("Ilustración")  # cantidad + un precio por unidad
 
-    @ui.refreshable
-    def historial():
-        def cambiar_mes(e):
-            global mes_visible
-            mes_visible = e.value
-            historial.refresh()
+            def cambiar_producto(e):
+                """Ajusta variantes y etiquetas: la ilustración va por unidades, el cómic por páginas."""
+                variante.set_options(ganancias.PRODUCTOS[e.value], value=ganancias.PRODUCTOS[e.value][0])
+                precios.cambiar_producto(e.value)
 
-        global mes_visible
-        opciones = {POR_COBRAR: "Por cobrar"} | {m: titulo(m) for m in ganancias.meses()}
-        if mes_visible not in opciones:  # el mes se quedó sin pagos
-            mes_visible = POR_COBRAR
-        with ui.element("div").classes("w-full overflow-x-auto"):
-            ui.toggle(opciones, value=mes_visible, on_change=cambiar_mes).props("no-wrap")
+            producto.on_value_change(cambiar_producto)
+            fecha_limite = ui.date_input("Fecha límite (opcional)", value="").classes("w-full")
+            fecha_pago = ui.date_input("Fecha de pago (vacía si aún no paga)", value="").classes("w-full")
+            tiempo = ui.input("Tiempo que tomó (HH:MM, opcional)").classes("w-full")
 
-        if mes_visible == POR_COBRAR:
-            comisiones = ganancias.por_cobrar()
-            adeudos    = ganancias.adeudos_por_cliente()
-            if adeudos:
-                with ui.card().classes("w-full bg-amber-50"):
-                    ui.label("Clientes que te deben").classes("font-bold")
-                    for cliente_deudor, monto in adeudos.items():
-                        with ui.row().classes("w-full justify-between"):
-                            ui.label(cliente_deudor)
-                            ui.label(ganancias.formato_dinero(monto))
-        else:
-            comisiones = ganancias.del_mes(mes_visible)
-
-        for c in comisiones:
-            with ui.card().classes("w-full"):
-                with ui.row().classes("w-full items-center justify-between"):
-                    with ui.column().classes("gap-0"):
-                        ui.label(f"#{c.folio}").classes("text-xs text-gray-400")
-                        ui.label(c.nombre).classes("font-bold")
-                        ui.label(c.cliente).classes("text-sm text-gray-500")
-                    ui.badge(c.tipo)
-                    with ui.column().classes("gap-0 text-sm text-gray-500"):
-                        if c.fecha_limite:
-                            ui.label(f"Límite: {c.fecha_limite}")
-                        ui.label(f"Pago: {c.fecha_pago}" if c.pagada() else "Sin pagar")
-                    with ui.column().classes("gap-0 items-end"):
-                        ui.label(ganancias.formato_dinero(c.precio)).classes("text-lg")
-                        if c.pagada():
-                            ui.button("Quitar pago",
-                                      on_click=lambda c=c: quitar_pago(c)).props("flat dense size=sm")
-                        else:
-                            ui.button("Marcar pagada",
-                                      on_click=lambda c=c: dialogo_pago(c)).props("dense size=sm")
-
-        ui.label(f"Total: {len(comisiones)} comisiones, "
-                 f"{ganancias.formato_dinero(ganancias.total(comisiones))}").classes("text-gray-600")
-
-    def dialogo_pago(comision):
-        with ui.dialog() as dialogo, ui.card():
-            ui.label(f"¿Cuándo pagó {comision.cliente} \"{comision.nombre}\"?")
-            fecha = ui.date_input("Fecha de pago", value=date.today().isoformat())
-
-            def confirmar():
+            async def registrar():
+                boton_registrar.disable()  # la consulta al DOF puede tardar
                 try:
-                    ganancias.marcar_pagada(comision.folio, fecha.value)
+                    datos = (nombre.value, cliente.value, producto.value, variante.value, precios.precios(), fecha_limite.value, fecha_pago.value, moneda.value, tiempo.value)
+                    comision = await run.io_bound(ganancias.registrar, *datos)
                 except ValueError as error:
                     ui.notify(str(error), type="warning")
                     return
-                dialogo.close()
-                ui.notify(f"#{comision.folio} marcada como pagada, pasó a "
-                          f"{titulo(fecha.value[:7])}", type="positive")
+                finally:
+                    boton_registrar.enable()
+                global mes_visible
+                mes_visible = comision.mes(ganancias.criterio()) or SIN_FECHA  # donde quedó
+                ui.notify(f"Comisión registrada con folio {comision.folio}", type="positive")
+                nombre.value = ""
+                cliente.value = ""
+                precios.reiniciar()
+                moneda.value = "MXN"
+                fecha_limite.value = ""
+                fecha_pago.value = ""
+                tiempo.value = ""
                 historial.refresh()
 
+            boton_registrar = ui.button("Registrar", on_click=registrar).classes("w-full")
+
+        @ui.refreshable
+        def historial():
+            def cambiar_mes(e):
+                global mes_visible
+                mes_visible = e.value
+                historial.refresh()
+
+            def cambiar_criterio(e):
+                ganancias.cambiar_criterio(e.value)
+                historial.refresh()
+
+            cuenta = ganancias.pendientes()  # por hacer y por cobrar
+            ui.label(f"Pendientes por hacer: {cuenta['por_hacer']}    " f"Pendientes por cobrar: {cuenta['por_cobrar']}")
+
+            ui.label("Agrupar por:")
+            ui.radio(ganancias.CRITERIOS, value=ganancias.criterio(), on_change=cambiar_criterio).props("inline")
+
+            def mostrar_pestana(pestana, mostrar):
+                ganancias.mostrar_pestana(pestana, mostrar)
+                historial.refresh()
+
+            pestanas = ganancias.pestanas()
             with ui.row():
-                ui.button("Cancelar", on_click=dialogo.close).props("flat")
-                ui.button("Confirmar", on_click=confirmar)
-        dialogo.open()
+                ui.checkbox("Mostrar comisiones Por cobrar", value=pestanas["por_cobrar"], on_change=lambda e: mostrar_pestana("por_cobrar", e.value))
+                ui.checkbox("Mostrar comisiones Completadas", value=pestanas["completadas"], on_change=lambda e: mostrar_pestana("completadas", e.value))
+                ui.checkbox("Mostrar comisiones Pendientes", value=pestanas["pendientes"], on_change=lambda e: mostrar_pestana("pendientes", e.value))
 
-    def quitar_pago(comision):
-        ganancias.quitar_pago(comision.folio)
-        ui.notify(f"#{comision.folio} regresó a por cobrar")
-        historial.refresh()
+            global mes_visible
+            criterio = ganancias.criterio()
+            opciones = {}
+            if ganancias.sin_mes():  # ej. sin fecha límite; con "pago" incluye canceladas sin pagar
+                opciones[SIN_FECHA] = f"Sin {ganancias.CRITERIOS[criterio].lower()}"
+            if pestanas["por_cobrar"]:
+                opciones[POR_COBRAR] = "Por cobrar"
+            if pestanas["completadas"]:
+                opciones[COMPLETAS] = "Completadas"
+            if pestanas["pendientes"]:
+                opciones[PENDIENTES] = "Pendientes"
+            opciones |= {m: titulo(m) for m in ganancias.meses()}
+            if mes_visible not in opciones:  # la pestaña se ocultó o el mes se quedó vacío
+                mes_visible = next(iter(opciones), None)
+            if opciones:
+                with ui.element("div").classes("w-full overflow-x-auto"):
+                    ui.toggle(opciones, value=mes_visible, on_change=cambiar_mes).props("no-wrap")
 
-    historial()
+            if mes_visible is None:
+                ui.label("No hay comisiones registradas").classes("text-gray-500")
+                comisiones = []
+            elif mes_visible == COMPLETAS:
+                comisiones = ganancias.completadas()
+            elif mes_visible == PENDIENTES:
+                comisiones = ganancias.por_hacer()
+            elif mes_visible == POR_COBRAR:
+                comisiones = ganancias.por_cobrar()
+                adeudos = ganancias.adeudos_por_cliente()
+                if adeudos:
+                    with ui.card().classes("w-full bg-amber-50"):
+                        ui.label("Clientes que te deben").classes("font-bold")
+                        for cliente_deudor, deuda in adeudos.items():
+                            with ui.row().classes("w-full justify-between"):
+                                ui.label(cliente_deudor)
+                                ui.label(montos(deuda))
+            elif mes_visible == SIN_FECHA:
+                comisiones = ganancias.sin_mes()
+            else:
+                comisiones = ganancias.del_mes(mes_visible)
+
+            for c in comisiones:
+                with ui.card().classes(f"w-full {COLOR_ESTADO[c.estado]}"):
+                    with ui.row().classes("w-full items-center justify-between no-wrap"):
+                        with ui.column().classes("gap-0 min-w-0 shrink"):
+                            ui.label(f"#{c.folio}").classes("text-xs text-gray-400")
+                            ui.label(c.nombre).classes("font-bold")
+                            ui.label(c.cliente).classes("text-sm text-gray-500")
+                            ui.label(f"{c.producto} · {c.variante}").classes("text-sm")
+                            ui.select(ganancias.ESTADOS, value=c.estado, on_change=lambda e, c=c: cambiar_estado(c, e.value)).props("dense")
+                        with ui.column().classes("gap-0 text-sm text-gray-500 shrink-0 whitespace-nowrap"):
+                            if c.fecha_limite:
+                                ui.label(f"Fecha límite: {c.fecha_limite}")
+                            ui.label(f"Fecha de pago: {c.fecha_pago}" if c.pagada() else "Sin pagar")
+                            campo_tiempo = ui.input("Tiempo (HH:MM)", value=ganancias.formato_tiempo(c.tiempo)).props("dense").classes("w-28")
+                            campo_tiempo.on("blur", lambda e, c=c, campo=campo_tiempo: guardar_tiempo(c, campo.value))
+                        with ui.column().classes("gap-0 items-end"):
+                            ui.label(ganancias.formato_dinero(c.precio, c.moneda)).classes("text-lg whitespace-nowrap")
+                            if c.cantidad > 1 or c.extras:
+                                singular, plural = ganancias.UNIDAD[c.producto]
+                                lista = " + ".join(ganancias.formato_dinero(p, c.moneda) for p in c.precios)
+                                detalle = f"{c.cantidad} {plural if c.cantidad > 1 else singular}: {lista}"
+                                if c.extras:
+                                    detalle += f" + {ganancias.formato_dinero(c.total_extras(), c.moneda)} extras"
+                                ui.label(detalle).classes("text-xs text-gray-500")
+                            if c.pagada() and c.moneda != "MXN":
+                                ui.label(f"= {ganancias.formato_dinero(c.monto_mxn())} MXN").classes("text-sm")
+                                ui.label(f"TC {c.tipo_cambio} (DOF {c.fecha_tipo_cambio})").classes("text-xs text-gray-400")
+                            if c.pagada():
+                                ui.button("Quitar pago", on_click=lambda c=c: quitar_pago(c)).props("flat dense size=sm")
+                            else:
+                                ui.button("Marcar pagada", on_click=lambda c=c: dialogo_pago(c)).props("dense size=sm")
+
+                    # Costos extra
+                    for i, extra in enumerate(c.extras):
+                        with ui.row().classes("items-center gap-2"):
+                            ui.label(describir_extra(extra, c)).classes("text-sm")
+                            if not c.pagada():
+                                ui.button("Quitar", on_click=lambda c=c, i=i: quitar_extra(c, i)).props("flat dense size=sm")
+                    with ui.row().classes("gap-1"):
+                        if not c.pagada():
+                            ui.button("Agregar extra", on_click=lambda c=c: dialogo_extra(c)).props("flat dense size=sm")
+                        ui.button("Editar", on_click=lambda c=c: dialogo_editar(c)).props("flat dense size=sm")
+                        ui.button("Eliminar", on_click=lambda c=c: dialogo_eliminar(c)).props("flat dense size=sm color=negative")
+
+            pendientes = [c for c in comisiones if c.por_cobrar()]
+            resumen = f"Total: {len(comisiones)} comisiones"
+            if pendientes:
+                resumen += f", por cobrar {montos(ganancias.totales_por_moneda(pendientes))}"
+            ui.label(resumen).classes("text-gray-600")
+
+        def dialogo_editar(comision):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"Editar #{comision.folio}")
+                e_nombre = ui.input("Nombre de la comisión", value=comision.nombre)
+                e_cliente = ui.input("Nombre del cliente", value=comision.cliente)
+                e_producto = ui.select(list(ganancias.PRODUCTOS), label="Producto", value=comision.producto)
+                e_variante = ui.select(ganancias.PRODUCTOS[comision.producto], label="Variante", value=comision.variante)
+                e_moneda = ui.select(ganancias.MONEDAS, label="Moneda", value=comision.moneda)
+                e_precios = EditorPrecios(comision.producto, comision.precios)
+
+                def cambiar_producto(e):
+                    e_variante.set_options(ganancias.PRODUCTOS[e.value], value=ganancias.PRODUCTOS[e.value][0])
+                    e_precios.cambiar_producto(e.value)
+
+                e_producto.on_value_change(cambiar_producto)
+                e_limite = ui.date_input("Fecha límite (opcional)", value=comision.fecha_limite or "")
+                if comision.pagada():  # el total en pesos quedó fijo al pagar
+                    e_moneda.disable()
+                    e_precios.desactivar()
+                    ui.label("Ya está pagada: quita el pago para cambiar precios, cantidad o moneda").classes("text-xs text-gray-500")
+
+                def guardar():
+                    try:
+                        datos = (e_nombre.value, e_cliente.value, e_producto.value, e_variante.value, e_precios.precios(), e_moneda.value, e_limite.value)
+                        ganancias.editar(comision.folio, *datos)
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    dialogo.close()
+                    ui.notify(f"#{comision.folio} actualizada", type="positive")
+                    historial.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Guardar", on_click=guardar)
+            dialogo.open()
+
+        def dialogo_eliminar(comision):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"¿Eliminar \"{comision.nombre}\" (#{comision.folio})?")
+                aviso = "Se borra por completo y no se puede deshacer. Si la comisión sí existió pero no se hizo, mejor cámbiala a Cancelado."
+                ui.label(aviso).classes("text-sm text-gray-500")
+
+                def confirmar():
+                    ganancias.eliminar(comision.folio)
+                    dialogo.close()
+                    ui.notify(f"#{comision.folio} eliminada")
+                    historial.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Eliminar", on_click=confirmar).props("color=negative")
+            dialogo.open()
+
+        def dialogo_extra(comision):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"Costo extra para \"{comision.nombre}\" (se suma a cada {ganancias.UNIDAD[comision.producto][0]})")
+                nombre_extra = ui.input("Nombre (ej. Personaje extra)")
+                tipo_extra = ui.select(ganancias.TIPOS_EXTRA, label="Tipo", value="fijo")
+                valor_extra = ui.number(f"Monto ({comision.moneda}) o porcentaje", min=0)
+                veces_extra = ui.number("Veces (c/u)", value=1, min=1, step=1, precision=0)
+
+                def confirmar():
+                    try:
+                        valor = valor_extra.value or 0
+                        if tipo_extra.value == "fijo":
+                            valor = ganancias.a_centavos(valor)
+                        elif float(valor).is_integer():
+                            valor = int(valor)
+                        else:
+                            raise ValueError("El porcentaje debe ser un número entero")
+                        ganancias.agregar_extra(comision.folio, nombre_extra.value, tipo_extra.value, valor, int(veces_extra.value or 0))
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    dialogo.close()
+                    historial.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Agregar", on_click=confirmar)
+            dialogo.open()
+
+        def quitar_extra(comision, indice):
+            try:
+                ganancias.quitar_extra(comision.folio, indice)
+            except ValueError as error:
+                ui.notify(str(error), type="warning")
+                return
+            historial.refresh()
+
+        def dialogo_pago(comision):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"¿Cuándo pagó {comision.cliente} \"{comision.nombre}\"?")
+                fecha = ui.date_input("Fecha de pago", value=date.today().isoformat())
+                if comision.moneda != "MXN":
+                    ui.label("Se usará el tipo de cambio del DOF del día anterior al pago").classes("text-xs text-gray-500")
+
+                async def confirmar():
+                    boton_confirmar.disable()
+                    try:
+                        await run.io_bound(ganancias.marcar_pagada, comision.folio, fecha.value)
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    finally:
+                        boton_confirmar.enable()
+                    dialogo.close()
+                    ui.notify(f"#{comision.folio} marcada como pagada", type="positive")
+                    historial.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    boton_confirmar = ui.button("Confirmar", on_click=confirmar)
+            dialogo.open()
+
+        def guardar_tiempo(comision, valor):
+            if (valor or "").strip() == ganancias.formato_tiempo(comision.tiempo):
+                return  # no cambió
+            try:
+                ganancias.registrar_tiempo(comision.folio, valor)
+            except ValueError as error:
+                ui.notify(str(error), type="warning")
+                return
+            ui.notify(f"Tiempo de #{comision.folio} guardado")
+            historial.refresh()
+
+        def cambiar_estado(comision, estado):
+            ganancias.cambiar_estado(comision.folio, estado)
+            historial.refresh()
+
+        def quitar_pago(comision):
+            ganancias.quitar_pago(comision.folio)
+            ui.notify(f"#{comision.folio} regresó a por cobrar")
+            historial.refresh()
+
+        historial()
+
+    # ---------- Sección Gestión mensual ----------
+    with ui.column().classes("w-full") as seccion_gestion:
+
+        ui.label("Gestión mensual").classes("text-3xl")
+
+        @ui.refreshable
+        def gestion():
+            def cambiar_mes(e):
+                global mes_gestion
+                mes_gestion = e.value
+                gestion.refresh()
+
+            global mes_gestion
+            meses = gestionmensual.meses()
+            if not meses:
+                ui.label("Aún no hay pagos registrados").classes("text-gray-500")
+                return
+            if mes_gestion not in meses:
+                mes_gestion = meses[0]
+            with ui.element("div").classes("w-full overflow-x-auto"):
+                ui.toggle({m: titulo(m) for m in meses}, value=mes_gestion, on_change=cambiar_mes).props("no-wrap")
+
+            # Total de ganancias del mes (por fecha de pago)
+            ui.label(f"Ganancia del mes: " f"{ganancias.formato_dinero(gestionmensual.ganancia_del_mes(mes_gestion))} MXN")
+            ui.label("Pagos recibidos:")
+            for c in gestionmensual.cobradas_en_mes(mes_gestion):
+                ui.label(f"{c.fecha_pago}  {c.nombre} ({c.cliente})  " f"{ganancias.formato_dinero(c.monto_mxn())}")
+
+        gestion()
+
+    def mostrar(seccion):
+        """Cambia entre las secciones principales; el botón activo va relleno."""
+        seccion_comisiones.set_visibility(seccion == "comisiones")
+        seccion_gestion.set_visibility(seccion == "gestion")
+        for boton, nombre in [(boton_comisiones, "comisiones"), (boton_gestion, "gestion")]:
+            boton.props(remove="outline") if nombre == seccion else boton.props("outline")
+        if seccion == "gestion":
+            gestion.refresh()  # por si hubo pagos nuevos en Comisiones
+
+    mostrar("comisiones")
 
 ui.run(title="Comisiones", port=8081, reload=True)
