@@ -81,6 +81,9 @@ CRITERIO_INICIO = "registro"
 # Pestañas opcionales de la vista de comisiones y si se muestran de inicio
 PESTANAS_INICIO = {"por_cobrar": True, "completadas": False, "pendientes": False}
 
+METODO_PAGO = ["Payoneer", "PayPal", "Buy Me a Coffee", "Otro"] # Historia 20
+
+
 """
 HU25: Poder clasificar las comisiones como completadas
 Modulo: [Ganancias]
@@ -129,7 +132,7 @@ Autor: Ana Paulina
 Asignación: Ivana y Axel
 """
 class Comision:
-    def __init__(self, nombre, cliente, producto=None, variante=None, precio=None, fecha_limite=None, fecha_pago=None, folio=None, registro=None, moneda="MXN", tipo_cambio=None, fecha_tipo_cambio=None, precio_mxn=None, estado=ESTADO_INICIO, tiempo=None, precios=None, extras=None, tipo=None, precio_unitario=None, cantidad=1):
+    def __init__(self, nombre, cliente, producto=None, variante=None, precio=None, fecha_limite=None, fecha_pago=None, folio=None, registro=None, moneda="MXN", tipo_cambio=None, fecha_tipo_cambio=None, precio_mxn=None, estado=ESTADO_INICIO, tiempo=None, precios=None, extras=None, tipo=None, precio_unitario=None, cantidad=1, metodo_pago=None):
 
         if variante is None and tipo is not None:  # registros que solo tenían `tipo`
             producto, variante = "Ilustración", tipo
@@ -154,6 +157,7 @@ class Comision:
         self.precio_mxn = precio_mxn # centavos en pesos, solo pagadas
         self.estado = estado # clave de ESTADOS
         self.tiempo = tiempo # minutos que tomó hacerla, o None
+        self.metodo_pago = metodo_pago # uno de METODO_PAGO, o None si no ha pagado
 
     def pagada(self):
         return self.fecha_pago is not None
@@ -273,6 +277,11 @@ def validar_fecha_pago(texto):
 
     return fecha
 
+def validar_metodo_pago(metodo):
+    if metodo not in METODO_PAGO:
+        raise ValueError("Elige el método de pago")
+    return metodo
+
 
 # ---------- Tipo de cambio ----------
 
@@ -315,15 +324,16 @@ def a_pesos(centavos_usd, tipo_cambio):
 
     return int(pesos.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
-def datos_de_pago(precio, moneda, fecha_pago):
+def datos_de_pago(precio, moneda, fecha_pago, metodo_pago):
     """Campos que se guardan al pagar. Para USD consulta el DOF (puede lanzar ValueError)."""
+    metodo_pago = validar_metodo_pago(metodo_pago)
 
     if moneda == "MXN":
-        return {"fecha_pago": fecha_pago, "tipo_cambio": None, "fecha_tipo_cambio": None, "precio_mxn": precio}
+        return {"fecha_pago": fecha_pago, "metodo_pago": metodo_pago, "tipo_cambio": None, "fecha_tipo_cambio": None, "precio_mxn": precio}
 
     fecha_tc, valor = tipo_cambio_dof(fecha_pago)
 
-    return {"fecha_pago": fecha_pago, "tipo_cambio": valor, "fecha_tipo_cambio": fecha_tc, "precio_mxn": a_pesos(precio, valor)}
+    return {"fecha_pago": fecha_pago, "metodo_pago": metodo_pago, "tipo_cambio": valor, "fecha_tipo_cambio": fecha_tc, "precio_mxn": a_pesos(precio, valor)}
 
 # ---------- Precio ----------
 
@@ -460,7 +470,7 @@ def validar_datos(nombre, cliente, producto, variante, moneda, precios):
     return nombre, cliente
 
 
-def registrar(nombre, cliente, producto, variante, precios, fecha_limite=None, fecha_pago=None, moneda="MXN", tiempo=None, extras=()):
+def registrar(nombre, cliente, producto, variante, precios, fecha_limite=None, fecha_pago=None, moneda="MXN", tiempo=None, metodo_pago=None, extras=()):
     """Registra una comisión nueva.
 
     `precios` es la lista con el precio de cada unidad o página, en centavos de `moneda`
@@ -477,7 +487,7 @@ def registrar(nombre, cliente, producto, variante, precios, fecha_limite=None, f
     fecha_limite = validar_fecha(fecha_limite, "fecha límite")
     fecha_pago = validar_fecha_pago(fecha_pago)
     minutos = a_minutos(tiempo)
-    pago = datos_de_pago(precio, moneda, fecha_pago) if fecha_pago else {}
+    pago = datos_de_pago(precio, moneda, fecha_pago, metodo_pago) if fecha_pago else {}
 
     db = base()
     
@@ -571,7 +581,7 @@ def buscar(folio):
     
     return Comision(**datos)
 
-def marcar_pagada(folio, fecha_pago):
+def marcar_pagada(folio, fecha_pago, metodo_pago):
     """Etiqueta la comisión como pagada en `fecha_pago` ("AAAA-MM-DD").
     Si es en USD fija el tipo de cambio del DOF. Regresa la comisión actualizada.
     """
@@ -581,7 +591,7 @@ def marcar_pagada(folio, fecha_pago):
         raise ValueError("Falta la fecha de pago")
     
     comision = buscar(folio)
-    pago = datos_de_pago(comision.precio, comision.moneda, fecha)
+    pago = datos_de_pago(comision.precio, comision.moneda, fecha, metodo_pago)
     base().update(pago, Query().folio == folio)
     
     return buscar(folio)
@@ -590,7 +600,7 @@ def quitar_pago(folio):
     """Regresa la comisión a "por cobrar" (para corregir un pago marcado por error)."""
     
     buscar(folio)
-    base().update({"fecha_pago": None, "tipo_cambio": None, "fecha_tipo_cambio": None, "precio_mxn": None}, Query().folio == folio)
+    base().update({"fecha_pago": None, "metodo_pago": None, "tipo_cambio": None, "fecha_tipo_cambio": None, "precio_mxn": None}, Query().folio == folio)
 
 # ---------- Configuración ----------
 

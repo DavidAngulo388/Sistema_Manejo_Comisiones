@@ -29,3 +29,12 @@ def ganancia_del_mes(mes):
 def meses():
     """Meses con al menos un pago, del más reciente al más antiguo."""
     return sorted({c.mes_pago() for c in ganancias.todas() if c.pagada()}, reverse=True)
+
+
+def por_metodo_pago(mes):
+    """{método: centavos de peso} cobrados en el mes "AAAA-MM" con cada método."""
+    totales = {}
+    for c in cobradas_en_mes(mes):
+        metodo = c.metodo_pago or "Sin especificar"
+        totales[metodo] = totales.get(metodo, 0) + c.monto_mxn()
+    return totales

@@ -127,12 +127,13 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             producto.on_value_change(cambiar_producto)
             fecha_limite = ui.date_input("Fecha límite (opcional)", value="").classes("w-full")
             fecha_pago = ui.date_input("Fecha de pago (vacía si aún no paga)", value="").classes("w-full")
+            metodo_pago = ui.select(ganancias.METODO_PAGO, label="Método de pago (si ya pagó)", value=None).classes("w-full")
             tiempo = ui.input("Tiempo que tomó (HH:MM, opcional)").classes("w-full")
 
             async def registrar():
                 boton_registrar.disable()  # la consulta al DOF puede tardar
                 try:
-                    datos = (nombre.value, cliente.value, producto.value, variante.value, precios.precios(), fecha_limite.value, fecha_pago.value, moneda.value, tiempo.value)
+                    datos = (nombre.value, cliente.value, producto.value, variante.value, precios.precios(), fecha_limite.value, fecha_pago.value, moneda.value, tiempo.value, metodo_pago.value)
                     comision = await run.io_bound(ganancias.registrar, *datos)
                 except ValueError as error:
                     ui.notify(str(error), type="warning")
@@ -149,6 +150,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 fecha_limite.value = ""
                 fecha_pago.value = ""
                 tiempo.value = ""
+                metodo_pago.value = None
                 historial.refresh()
 
             boton_registrar = ui.button("Registrar", on_click=registrar).classes("w-full")
@@ -232,7 +234,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         with ui.column().classes("gap-0 text-sm text-gray-500 shrink-0 whitespace-nowrap"):
                             if c.fecha_limite:
                                 ui.label(f"Fecha límite: {c.fecha_limite}")
-                            ui.label(f"Fecha de pago: {c.fecha_pago}" if c.pagada() else "Sin pagar")
+                            if c.pagada():
+                                ui.label(f"Fecha de pago: {c.fecha_pago}")
+                                ui.label(f"Método: {c.metodo_pago or 'Sin especificar'}")
+                            else:
+                                ui.label("Sin pagar")
                             campo_tiempo = ui.input("Tiempo (HH:MM)", value=ganancias.formato_tiempo(c.tiempo)).props("dense").classes("w-28")
                             campo_tiempo.on("blur", lambda e, c=c, campo=campo_tiempo: guardar_tiempo(c, campo.value))
                         with ui.column().classes("gap-0 items-end"):
@@ -365,13 +371,14 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             with ui.dialog() as dialogo, ui.card():
                 ui.label(f"¿Cuándo pagó {comision.cliente} \"{comision.nombre}\"?")
                 fecha = ui.date_input("Fecha de pago", value=date.today().isoformat())
+                metodo = ui.select(ganancias.METODO_PAGO, label="Método de pago").classes("w-full")
                 if comision.moneda != "MXN":
                     ui.label("Se usará el tipo de cambio del DOF del día anterior al pago").classes("text-xs text-gray-500")
 
                 async def confirmar():
                     boton_confirmar.disable()
                     try:
-                        await run.io_bound(ganancias.marcar_pagada, comision.folio, fecha.value)
+                        await run.io_bound(ganancias.marcar_pagada, comision.folio, fecha.value, metodo.value)
                     except ValueError as error:
                         ui.notify(str(error), type="warning")
                         return
@@ -432,6 +439,10 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
             # Total de ganancias del mes (por fecha de pago)
             ui.label(f"Ganancia del mes: " f"{ganancias.formato_dinero(gestionmensual.ganancia_del_mes(mes_gestion))} MXN")
+            ui.label("Por método de pago:")
+            for metodo, centavos in gestionmensual.por_metodo_pago(mes_gestion).items():
+                ui.label(f"{metodo}: {ganancias.formato_dinero(centavos)}")
+
             ui.label("Pagos recibidos:")
             for c in gestionmensual.cobradas_en_mes(mes_gestion):
                 ui.label(f"{c.fecha_pago}  {c.nombre} ({c.cliente})  " f"{ganancias.formato_dinero(c.monto_mxn())}")
