@@ -2,6 +2,7 @@ from datetime import date
 from nicegui import run, ui
 import datos_prueba
 import ganancias
+import gastos
 import gestionmensual
 
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
@@ -96,6 +97,7 @@ if not ganancias.todas():
 
 meses_comisiones = ganancias.meses()
 mes_visible = meses_comisiones[0] if meses_comisiones else POR_COBRAR
+mes_gastos = None  # mes elegido en Gastos
 mes_gestion = None  # mes elegido en Gestión mensual
 
 
@@ -103,6 +105,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
     with ui.row().classes("w-full no-wrap"):
         boton_comisiones = ui.button("Comisiones", on_click=lambda: mostrar("comisiones")).classes("grow")
+        boton_gastos = ui.button("Gastos", on_click=lambda: mostrar("gastos")).classes("grow")
         boton_gestion = ui.button("Gestión mensual", on_click=lambda: mostrar("gestion")).classes("grow")
 
     # ---------- Sección Comisiones ----------
@@ -415,6 +418,113 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
         historial()
 
+    # ---------- Sección Gastos ----------
+    with ui.column().classes("w-full") as seccion_gastos:
+
+        ui.label("Gastos").classes("text-3xl")
+
+        with ui.card().classes("w-full"):
+            concepto_gasto = ui.input("Concepto del gasto").classes("w-full")
+            monto_gasto = ui.number("Monto (MXN)", value=0, min=0, step=0.01).classes("w-full")
+            fecha_gasto = ui.date_input("Fecha del gasto", value=date.today().isoformat()).classes("w-full")
+
+            def registrar_gasto():
+                try:
+                    centavos = gastos.a_centavos(monto_gasto.value or 0)
+                    gasto = gastos.registrar(concepto_gasto.value, centavos, fecha_gasto.value)
+                except ValueError as error:
+                    ui.notify(str(error), type="warning")
+                    return
+                global mes_gastos
+                mes_gastos = gasto.mes()
+                ui.notify(f"Gasto registrado con folio {gasto.folio}", type="positive")
+                concepto_gasto.value = ""
+                monto_gasto.value = 0
+                fecha_gasto.value = date.today().isoformat()
+                historial_gastos.refresh()
+
+            ui.button("Registrar gasto", on_click=registrar_gasto).classes("w-full")
+
+        @ui.refreshable
+        def historial_gastos():
+            def cambiar_mes_gasto(e):
+                global mes_gastos
+                mes_gastos = e.value
+                historial_gastos.refresh()
+
+            global mes_gastos
+            general = gastos.resumen()
+            ui.label(f"Gastos registrados: {general['cantidad']}    Egresos acumulados: {gastos.formato_dinero(general['total'])} MXN")
+
+            meses = gastos.meses()
+            if not meses:
+                ui.label("No hay gastos registrados").classes("text-gray-500")
+                return
+            if mes_gastos not in meses:
+                mes_gastos = meses[0]
+            with ui.element("div").classes("w-full overflow-x-auto"):
+                ui.toggle({m: titulo(m) for m in meses}, value=mes_gastos, on_change=cambiar_mes_gasto).props("no-wrap")
+
+            lista_gastos = gastos.del_mes(mes_gastos)
+            for g in lista_gastos:
+                with ui.card().classes("w-full"):
+                    with ui.row().classes("w-full items-center justify-between no-wrap"):
+                        with ui.column().classes("gap-0 min-w-0 shrink"):
+                            ui.label(f"#{g.folio}").classes("text-xs text-gray-400")
+                            ui.label(g.concepto).classes("font-bold")
+                            ui.label(f"Fecha: {g.fecha}").classes("text-sm text-gray-500")
+                        with ui.column().classes("gap-0 items-end"):
+                            ui.label(gastos.formato_dinero(g.monto)).classes("text-lg whitespace-nowrap")
+                            with ui.row().classes("gap-1"):
+                                ui.button("Editar", on_click=lambda g=g: dialogo_editar_gasto(g)).props("flat dense size=sm")
+                                ui.button("Eliminar", on_click=lambda g=g: dialogo_eliminar_gasto(g)).props("flat dense size=sm color=negative")
+
+            datos_mes = gastos.resumen(lista_gastos)
+            ui.label(f"Total del mes: {datos_mes['cantidad']} gastos, {gastos.formato_dinero(datos_mes['total'])} MXN").classes("text-gray-600")
+
+        def dialogo_editar_gasto(gasto):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"Editar gasto #{gasto.folio}")
+                e_concepto = ui.input("Concepto del gasto", value=gasto.concepto)
+                e_monto = ui.number("Monto (MXN)", value=gasto.monto / 100, min=0, step=0.01)
+                e_fecha = ui.date_input("Fecha del gasto", value=gasto.fecha)
+
+                def guardar():
+                    try:
+                        centavos = gastos.a_centavos(e_monto.value or 0)
+                        actualizado = gastos.editar(gasto.folio, e_concepto.value, centavos, e_fecha.value)
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    global mes_gastos
+                    mes_gastos = actualizado.mes()
+                    dialogo.close()
+                    ui.notify(f"Gasto #{gasto.folio} actualizado", type="positive")
+                    historial_gastos.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Guardar", on_click=guardar)
+            dialogo.open()
+
+        def dialogo_eliminar_gasto(gasto):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"¿Eliminar el gasto \"{gasto.concepto}\" (#{gasto.folio})?")
+                ui.label("Se borra por completo y no se puede deshacer.").classes("text-sm text-gray-500")
+
+                def confirmar():
+                    gastos.eliminar(gasto.folio)
+                    dialogo.close()
+                    ui.notify(f"Gasto #{gasto.folio} eliminado")
+                    historial_gastos.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Eliminar", on_click=confirmar).props("color=negative")
+            dialogo.open()
+
+        historial_gastos()
+
     # ---------- Sección Gestión mensual ----------
     with ui.column().classes("w-full") as seccion_gestion:
 
@@ -452,10 +562,13 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
     def mostrar(seccion):
         """Cambia entre las secciones principales; el botón activo va relleno."""
         seccion_comisiones.set_visibility(seccion == "comisiones")
+        seccion_gastos.set_visibility(seccion == "gastos")
         seccion_gestion.set_visibility(seccion == "gestion")
-        for boton, nombre in [(boton_comisiones, "comisiones"), (boton_gestion, "gestion")]:
+        for boton, nombre in [(boton_comisiones, "comisiones"), (boton_gastos, "gastos"), (boton_gestion, "gestion")]:
             boton.props(remove="outline") if nombre == seccion else boton.props("outline")
-        if seccion == "gestion":
+        if seccion == "gastos":
+            historial_gastos.refresh()
+        elif seccion == "gestion":
             gestion.refresh()  # por si hubo pagos nuevos en Comisiones
 
     mostrar("comisiones")
