@@ -427,11 +427,12 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             concepto_gasto = ui.input("Concepto del gasto").classes("w-full")
             monto_gasto = ui.number("Monto (MXN)", value=0, min=0, step=0.01).classes("w-full")
             fecha_gasto = ui.date_input("Fecha del gasto", value=date.today().isoformat()).classes("w-full")
+            es_fijo = ui.checkbox("Gasto fijo mensual (se repite cada mes, ej. suscripción)", value=False)
 
             def registrar_gasto():
                 try:
                     centavos = gastos.a_centavos(monto_gasto.value or 0)
-                    gasto = gastos.registrar(concepto_gasto.value, centavos, fecha_gasto.value)
+                    gasto = gastos.registrar(concepto_gasto.value, centavos, fecha_gasto.value, fijo=es_fijo.value)
                 except ValueError as error:
                     ui.notify(str(error), type="warning")
                     return
@@ -441,6 +442,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 concepto_gasto.value = ""
                 monto_gasto.value = 0
                 fecha_gasto.value = date.today().isoformat()
+                es_fijo.value = False
                 historial_gastos.refresh()
 
             ui.button("Registrar gasto", on_click=registrar_gasto).classes("w-full")
@@ -455,6 +457,17 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             global mes_gastos
             general = gastos.resumen()
             ui.label(f"Gastos registrados: {general['cantidad']}    Egresos acumulados: {gastos.formato_dinero(general['total'])} MXN")
+
+            activos_fijos = gastos.fijos()
+            if activos_fijos:
+                with ui.card().classes("w-full bg-blue-50"):
+                    ui.label("Gastos fijos mensuales activos").classes("font-bold")
+                    for f in activos_fijos:
+                        with ui.row().classes("w-full items-center justify-between"):
+                            ui.label(f"{f.concepto} (día {f.dia} de cada mes, desde {titulo(f.mes_inicio)})")
+                            with ui.row().classes("items-center gap-2"):
+                                ui.label(gastos.formato_dinero(f.monto))
+                                ui.button("Dejar de repetir", on_click=lambda f=f: desactivar_gasto_fijo(f)).props("flat dense size=sm color=negative")
 
             meses = gastos.meses()
             if not meses:
@@ -472,7 +485,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         with ui.column().classes("gap-0 min-w-0 shrink"):
                             ui.label(f"#{g.folio}").classes("text-xs text-gray-400")
                             ui.label(g.concepto).classes("font-bold")
-                            ui.label(f"Fecha: {g.fecha}").classes("text-sm text-gray-500")
+                            etiqueta_fecha = f"Fecha: {g.fecha} · Gasto fijo mensual" if g.fijo else f"Fecha: {g.fecha}"
+                            ui.label(etiqueta_fecha).classes("text-sm text-gray-500")
                         with ui.column().classes("gap-0 items-end"):
                             ui.label(gastos.formato_dinero(g.monto)).classes("text-lg whitespace-nowrap")
                             with ui.row().classes("gap-1"):
@@ -481,6 +495,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
             datos_mes = gastos.resumen(lista_gastos)
             ui.label(f"Total del mes: {datos_mes['cantidad']} gastos, {gastos.formato_dinero(datos_mes['total'])} MXN").classes("text-gray-600")
+
+        def desactivar_gasto_fijo(fijo):
+            gastos.cancelar_fijo(fijo.folio)
+            ui.notify(f"\"{fijo.concepto}\" ya no se repetirá en los próximos meses")
+            historial_gastos.refresh()
 
         def dialogo_editar_gasto(gasto):
             with ui.dialog() as dialogo, ui.card():
