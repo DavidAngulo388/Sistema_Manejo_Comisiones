@@ -15,11 +15,13 @@ Notas:
 
 import calendar
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from tinydb import TinyDB, Query
 import ganancias
 
 ARCHIVO = Path(__file__).parent / "datos_tinydb" / "gastos.json"
+TASA_IMPUESTO_INICIO = 16.0  # porcentaje de impuesto por defecto (%)
 
 
 """
@@ -27,14 +29,15 @@ HU: Como usuario quiero tener una sección de gastos (egresos) donde registro el
 Modulo: [Gastos]
 """
 class Gasto:
-    def __init__(self, concepto, monto, fecha, folio=None, registro=None, fijo=False, folio_fijo=None):
-        self.folio = folio              # "20261028-153045", lo asigna registrar()
-        self.registro = registro        # fecha y hora de registro ISO
-        self.concepto = concepto        # en qué se gastó (ej. "Spotify", "Alimento para gato")
-        self.monto = monto              # cuánto se gastó, en centavos de MXN
-        self.fecha = fecha              # cuándo se gastó ("AAAA-MM-DD")
-        self.fijo = bool(fijo)          # True si proviene de un gasto fijo mensual
-        self.folio_fijo = folio_fijo    # folio de la plantilla GastoFijo que lo generó
+    def __init__(self, concepto, monto, fecha, folio=None, registro=None, fijo=False, folio_fijo=None, folio_comision=None):
+        self.folio = folio                    # "20261028-153045", lo asigna registrar()
+        self.registro = registro              # fecha y hora de registro ISO
+        self.concepto = concepto              # en qué se gastó (ej. "Spotify", "Alimento para gato")
+        self.monto = monto                    # cuánto se gastó, en centavos de MXN
+        self.fecha = fecha                    # cuándo se gastó ("AAAA-MM-DD")
+        self.fijo = bool(fijo)                # True si proviene de un gasto fijo mensual
+        self.folio_fijo = folio_fijo          # folio de la plantilla GastoFijo que lo generó
+        self.folio_comision = folio_comision  # folio de la comisión si es un registro de impuesto
 
     def mes(self):
         """Mes del gasto como "AAAA-MM" según su fecha."""
@@ -385,3 +388,122 @@ def resumen(lista_gastos=None):
 def gasto_del_mes(mes):
     """Centavos de peso gastados en el mes "AAAA-MM"."""
     return total(del_mes(mes))
+
+
+# ---------- Cálculo y registro de impuestos por comisión ----------
+
+"""
+HU: Como usuario quiero que el sistema calcule los impuestos del pago de la comisión para tener registros para el pago de recaudación de impuestos
+Modulo: [Gastos]
+"""
+def _tabla_config(db=None):
+    db = db or base()
+    return db.table("configuracion")
+
+
+def tasa_impuesto():
+    """Porcentaje de impuesto configurado por el usuario (ej. 16.0 para 16 %)."""
+    guardado = _tabla_config().get(Query().clave == "tasa_impuesto")
+    return float(guardado["valor"]) if guardado else TASA_IMPUESTO_INICIO
+
+
+def cambiar_tasa_impuesto(porcentaje):
+    """Actualiza el porcentaje de impuesto (entre 0.1 y 100 %)."""
+    try:
+        valor = float(porcentaje)
+    except (TypeError, ValueError):
+        raise ValueError("El porcentaje de impuesto no es válido")
+    if not 0 < valor <= 100:
+        raise ValueError("El porcentaje de impuesto debe ser mayor a 0 y máximo 100 %")
+
+    _tabla_config().upsert({"clave": "tasa_impuesto", "valor": round(valor, 2)}, Query().clave == "tasa_impuesto")
+    return tasa_impuesto()
+
+
+def calcular_impuesto(monto_mxn, tasa=None):
+    """Calcula el impuesto en centavos de MXN sobre `monto_mxn` (en centavos), redondeando al centavo."""
+    if monto_mxn is None or monto_mxn <= 0:
+        return 0
+    porcentaje = Decimal(str(tasa_impuesto() if tasa is None else tasa))
+    impuesto = (Decimal(monto_mxn) * porcentaje / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(impuesto)
+
+
+def impuesto_de_comision(comision, tasa=None):
+    """Desglose fiscal de una comisión pagada en centavos de MXN:
+    {"comision": Comision, "bruto": int, "impuesto": int, "neto": int, "tasa": float, "gasto_registrado": Gasto | None}.
+    """
+    if not comision.pagada():
+        raise ValueError("La comisión aún no está pagada")
+
+    porcentaje = tasa_impuesto() if tasa is None else float(tasa)
+    bruto = comision.monto_mxn()
+    impuesto = calcular_impuesto(bruto, porcentaje)
+    neto = bruto - impuesto
+    doc_gasto = base().get(Query().folio_comision == comision.folio)
+    gasto_reg = Gasto(**doc_gasto) if doc_gasto else None
+
+    return {
+        "comision": comision,
+        "bruto": bruto,
+        "impuesto": impuesto,
+        "neto": neto,
+        "tasa": porcentaje,
+        "gasto_registrado": gasto_reg,
+    }
+
+
+def impuestos_del_mes(mes, tasa=None):
+    """Lista con el desglose de impuestos de todas las comisiones cobradas en el mes "AAAA-MM"."""
+    cobradas = [c for c in ganancias.todas() if c.mes_pago() == mes]
+    cobradas.sort(key=lambda c: (c.fecha_pago or "", c.folio), reverse=True)
+    return [impuesto_de_comision(c, tasa=tasa) for c in cobradas]
+
+
+def resumen_impuestos_mes(mes, tasa=None):
+    """Totales del mes "AAAA-MM" en centavos de MXN:
+    {"bruto": int, "impuesto": int, "neto": int, "registrado": int, "pendiente": int}.
+    """
+    desgloses = impuestos_del_mes(mes, tasa=tasa)
+    bruto = sum(d["bruto"] for d in desgloses)
+    impuesto = sum(d["impuesto"] for d in desgloses)
+    registrado = sum(d["gasto_registrado"].monto for d in desgloses if d["gasto_registrado"])
+    pendiente = sum(d["impuesto"] for d in desgloses if not d["gasto_registrado"])
+    return {
+        "bruto": bruto,
+        "impuesto": impuesto,
+        "neto": bruto - impuesto,
+        "registrado": registrado,
+        "pendiente": pendiente,
+    }
+
+
+def registrar_impuesto_comision(folio_comision, tasa=None):
+    """Registra (o actualiza) en Gastos el impuesto calculado para la comisión pagada `folio_comision`.
+    Regresa el `Gasto` registrado.
+    """
+    comision = ganancias.buscar(folio_comision)
+    desglose = impuesto_de_comision(comision, tasa=tasa)
+    porcentaje = desglose["tasa"]
+    concepto = f"Impuesto ({porcentaje:g}%) comisión #{comision.folio} - {comision.nombre}"
+    monto = desglose["impuesto"]
+    fecha = comision.fecha_pago
+
+    if desglose["gasto_registrado"]:
+        folio_gasto = desglose["gasto_registrado"].folio
+        return editar(folio_gasto, concepto, monto, fecha)
+
+    db = base()
+    momento = datetime.now()
+    gasto = Gasto(
+        concepto,
+        monto,
+        fecha,
+        folio=ganancias.nuevo_folio(db, momento),
+        registro=momento.isoformat(timespec="seconds"),
+        fijo=False,
+        folio_comision=comision.folio,
+    )
+    db.insert(gasto.__dict__)
+    return gasto
+

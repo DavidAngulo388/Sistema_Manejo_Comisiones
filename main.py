@@ -257,6 +257,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                                 ui.label(f"= {ganancias.formato_dinero(c.monto_mxn())} MXN").classes("text-sm")
                                 ui.label(f"TC {c.tipo_cambio} (DOF {c.fecha_tipo_cambio})").classes("text-xs text-gray-400")
                             if c.pagada():
+                                imp_est = gastos.calcular_impuesto(c.monto_mxn())
+                                ui.label(f"Impuesto ({gastos.tasa_impuesto():g}%): {gastos.formato_dinero(imp_est)} · Neto: {gastos.formato_dinero(c.monto_mxn() - imp_est)}").classes("text-xs text-gray-500")
                                 ui.button("Quitar pago", on_click=lambda c=c: quitar_pago(c)).props("flat dense size=sm")
                             else:
                                 ui.button("Marcar pagada", on_click=lambda c=c: dialogo_pago(c)).props("dense size=sm")
@@ -469,14 +471,51 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                                 ui.label(gastos.formato_dinero(f.monto))
                                 ui.button("Dejar de repetir", on_click=lambda f=f: desactivar_gasto_fijo(f)).props("flat dense size=sm color=negative")
 
-            meses = gastos.meses()
+            meses_pagos = {c.mes_pago() for c in ganancias.todas() if c.pagada()}
+            meses = sorted(set(gastos.meses()) | meses_pagos, reverse=True)
             if not meses:
-                ui.label("No hay gastos registrados").classes("text-gray-500")
+                ui.label("No hay gastos ni pagos registrados").classes("text-gray-500")
                 return
             if mes_gastos not in meses:
                 mes_gastos = meses[0]
             with ui.element("div").classes("w-full overflow-x-auto"):
                 ui.toggle({m: titulo(m) for m in meses}, value=mes_gastos, on_change=cambiar_mes_gasto).props("no-wrap")
+
+            # Cálculo y registro de impuestos por comisión pagada en el mes
+            tasa_actual = gastos.tasa_impuesto()
+            desgloses_imp = gastos.impuestos_del_mes(mes_gastos)
+            with ui.card().classes("w-full bg-amber-50"):
+                with ui.row().classes("w-full items-center justify-between no-wrap"):
+                    ui.label("Impuestos del pago de comisiones").classes("font-bold")
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        campo_tasa = ui.number("Tasa (%)", value=tasa_actual, min=0.1, max=100, step=0.5).props("dense").classes("w-24")
+                        ui.button("Aplicar %", on_click=lambda: guardar_tasa_impuesto(campo_tasa.value)).props("dense size=sm")
+
+                if not desgloses_imp:
+                    ui.label("No hay comisiones cobradas en este mes.").classes("text-sm text-gray-500")
+                else:
+                    res_imp = gastos.resumen_impuestos_mes(mes_gastos)
+                    ui.label(
+                        f"Bruto cobrado: {gastos.formato_dinero(res_imp['bruto'])} · "
+                        f"Impuesto ({tasa_actual:g}%): {gastos.formato_dinero(res_imp['impuesto'])} · "
+                        f"Neto: {gastos.formato_dinero(res_imp['neto'])}"
+                    ).classes("text-sm font-semibold")
+                    for d in desgloses_imp:
+                        com = d["comision"]
+                        g_reg = d["gasto_registrado"]
+                        with ui.row().classes("w-full items-center justify-between no-wrap"):
+                            with ui.column().classes("gap-0 min-w-0 shrink"):
+                                ui.label(f"{com.nombre} ({com.cliente}) · Pago: {com.fecha_pago}").classes("text-sm font-medium")
+                                ui.label(
+                                    f"Bruto: {gastos.formato_dinero(d['bruto'])}  |  "
+                                    f"Impuesto: {gastos.formato_dinero(d['impuesto'])}  |  "
+                                    f"Neto: {gastos.formato_dinero(d['neto'])}"
+                                ).classes("text-xs text-gray-600")
+                            if g_reg and g_reg.monto == d["impuesto"]:
+                                ui.label(f"Registrado (#{g_reg.folio})").classes("text-xs text-green-700 font-semibold whitespace-nowrap")
+                            else:
+                                texto_btn = "Actualizar gasto" if g_reg else "Registrar impuesto"
+                                ui.button(texto_btn, on_click=lambda f=com.folio: registrar_impuesto(f)).props("dense size=sm")
 
             lista_gastos = gastos.del_mes(mes_gastos)
             for g in lista_gastos:
@@ -485,7 +524,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         with ui.column().classes("gap-0 min-w-0 shrink"):
                             ui.label(f"#{g.folio}").classes("text-xs text-gray-400")
                             ui.label(g.concepto).classes("font-bold")
-                            etiqueta_fecha = f"Fecha: {g.fecha} · Gasto fijo mensual" if g.fijo else f"Fecha: {g.fecha}"
+                            etiqueta_fecha = f"Fecha: {g.fecha}"
+                            if g.fijo:
+                                etiqueta_fecha += " · Gasto fijo mensual"
+                            elif g.folio_comision:
+                                etiqueta_fecha += " · Impuesto de comisión"
                             ui.label(etiqueta_fecha).classes("text-sm text-gray-500")
                         with ui.column().classes("gap-0 items-end"):
                             ui.label(gastos.formato_dinero(g.monto)).classes("text-lg whitespace-nowrap")
@@ -495,6 +538,25 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
             datos_mes = gastos.resumen(lista_gastos)
             ui.label(f"Total del mes: {datos_mes['cantidad']} gastos, {gastos.formato_dinero(datos_mes['total'])} MXN").classes("text-gray-600")
+
+        def guardar_tasa_impuesto(valor):
+            try:
+                nueva = gastos.cambiar_tasa_impuesto(valor)
+            except ValueError as error:
+                ui.notify(str(error), type="warning")
+                return
+            ui.notify(f"Tasa de impuesto actualizada a {nueva:g}%", type="positive")
+            historial_gastos.refresh()
+            historial.refresh()
+
+        def registrar_impuesto(folio_comision):
+            try:
+                gasto = gastos.registrar_impuesto_comision(folio_comision)
+            except ValueError as error:
+                ui.notify(str(error), type="warning")
+                return
+            ui.notify(f"Impuesto registrado en gastos (#{gasto.folio})", type="positive")
+            historial_gastos.refresh()
 
         def desactivar_gasto_fijo(fijo):
             gastos.cancelar_fijo(fijo.folio)
