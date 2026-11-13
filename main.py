@@ -2,6 +2,7 @@ from datetime import date
 from nicegui import run, ui
 import clientes
 import datos_prueba
+import estadisticas
 import ganancias
 import gastos
 import gestionmensual
@@ -752,6 +753,22 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             ui.label("Pagos recibidos:")
             for c in gestionmensual.cobradas_en_mes(mes_gestion):
                 ui.label(f"{c.fecha_pago}  {c.nombre} ({c.cliente})  " f"{ganancias.formato_dinero(c.monto_mxn())}")
+
+            with ui.card().classes("w-full"):  # Historia 32
+                ui.label("Lo más vendido").classes("font-bold")
+                bloques = [(titulo(mes_gestion), "mes", estadisticas.mas_vendidos_mes(mes_gestion)),
+                           (f"Todo {mes_gestion[:4]}", "año", estadisticas.mas_vendidos_anio(mes_gestion[:4]))]
+                with ui.row().classes("w-full no-wrap items-start"):
+                    for encabezado, periodo, datos in bloques:
+                        with ui.column().classes("gap-0 grow basis-0"):
+                            ui.label(encabezado).classes("font-medium")
+                            if not datos["variantes"]:
+                                ui.label(f"Sin comisiones registradas en este {periodo}").classes("text-sm text-gray-500")
+                                continue
+                            for lugar, variante, cantidad in datos["variantes"]:
+                                ui.label(f"{lugar}. {variante}: {cantidad}")
+                            por_producto = " · ".join(f"{producto} {cantidad}" for _, producto, cantidad in datos["productos"])
+                            ui.label(f"Por producto: {por_producto}").classes("text-sm text-gray-500")
 
         gestion()
 
