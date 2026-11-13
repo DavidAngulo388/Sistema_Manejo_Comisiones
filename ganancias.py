@@ -416,6 +416,16 @@ def quitar_extra(folio, indice):
 
     return _cambiar_extras(folio, quitar)
 
+def editar_extra(folio, indice, nombre, tipo, valor, veces=1):  # Historia 18
+    extra = nuevo_extra(nombre, tipo, valor, veces)
+
+    def reemplazar(extras):
+        if not 0 <= indice < len(extras):
+            raise ValueError("Ese costo extra no existe")
+        extras[indice] = extra
+
+    return _cambiar_extras(folio, reemplazar)
+
 # ---------- Registro ----------
 
 """
@@ -505,7 +515,7 @@ Modulo: [Calidad de vida]
 Autor: Axel
 Asignación: Isaac y Ana Paulina
 """
-def editar(folio, nombre, cliente, producto, variante, precios, moneda, fecha_limite=None):
+def editar(folio, nombre, cliente, producto, variante, precios, moneda, fecha_limite=None, fecha_pago=None, metodo_pago=None):
     """Reemplaza los datos principales de la comisión y recalcula su total.
     `precios` es la lista con el precio de cada unidad o página (ver registrar()).
     Si ya está pagada no se pueden cambiar precios, cantidad ni moneda (su equivalente en pesos quedó fijo al pagar)
@@ -522,9 +532,23 @@ def editar(folio, nombre, cliente, producto, variante, precios, moneda, fecha_li
     
     cambios = {"nombre": nombre, "cliente": cliente, "producto": producto, "variante": variante, "precios": list(precios), "moneda": moneda,
         "fecha_limite": fecha_limite, "precio": calcular_total(precios, comision.extras)}
+
+    if comision.pagada() and fecha_pago is not None:  # Historia 18
+        fecha = validar_fecha_pago(fecha_pago)
+        if not fecha:
+            raise ValueError("Falta la fecha de pago")
+        if fecha != comision.fecha_pago:
+            cambios |= datos_de_pago(comision.precio, comision.moneda, fecha, metodo_pago)
+        elif metodo_pago != comision.metodo_pago:
+            cambios["metodo_pago"] = validar_metodo_pago(metodo_pago)
+
     _guardar(folio, cambios)
-    
-    return buscar(folio)
+
+    actualizada = buscar(folio)
+    if actualizada.pagada():  # Historia 18
+        import gastos
+        gastos.actualizar_impuesto_comision(actualizada)
+    return actualizada
 
 def eliminar(folio):
     """Borra la comisión por completo (para las registradas por error).
@@ -532,6 +556,8 @@ def eliminar(folio):
     """
     buscar(folio)
     base().remove(Query().folio == folio)
+    import gastos  # Historia 18
+    gastos.eliminar_impuesto_comision(folio)
 
 # ---------- Estado de progreso ----------
 
@@ -601,6 +627,8 @@ def quitar_pago(folio):
     
     buscar(folio)
     base().update({"fecha_pago": None, "metodo_pago": None, "tipo_cambio": None, "fecha_tipo_cambio": None, "precio_mxn": None}, Query().folio == folio)
+    import gastos  # Historia 18
+    gastos.eliminar_impuesto_comision(folio)
 
 # ---------- Configuración ----------
 

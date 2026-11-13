@@ -283,14 +283,23 @@ def buscar_fijo(folio_fijo):
     return GastoFijo(**datos)
 
 
-def editar_fijo(folio_fijo, concepto, monto, dia=None):
+def editar_fijo(folio_fijo, concepto, monto, dia=None, aplicar_generados=False):
     """Actualiza el concepto, monto o día de cobro de un gasto fijo mensual."""
     actual = buscar_fijo(folio_fijo)
     nuevo_dia = actual.dia if dia is None else int(dia)
     concepto = _validar_datos_fijo(concepto, monto, nuevo_dia, actual.mes_inicio)
 
     _tabla_fijos().update({"concepto": concepto, "monto": monto, "dia": nuevo_dia}, Query().folio == folio_fijo)
+    if aplicar_generados:  # Historia 18
+        db = base()
+        for g in cargos_de_fijo(folio_fijo):
+            cambios = {"concepto": concepto, "monto": monto, "fecha": _fecha_en_mes(g.mes(), nuevo_dia)}
+            db.update(cambios, Query().folio == g.folio)
     return buscar_fijo(folio_fijo)
+
+
+def cargos_de_fijo(folio_fijo):  # Historia 18
+    return [Gasto(**d) for d in base().search(Query().folio_fijo == folio_fijo)]
 
 
 def cancelar_fijo(folio_fijo):
@@ -506,4 +515,25 @@ def registrar_impuesto_comision(folio_comision, tasa=None):
     )
     db.insert(gasto.__dict__)
     return gasto
+
+
+# Historia 18
+def impuesto_registrado(folio_comision):
+    datos = base().get(Query().folio_comision == folio_comision)
+    return Gasto(**datos) if datos else None
+
+
+def eliminar_impuesto_comision(folio_comision):
+    base().remove(Query().folio_comision == folio_comision)
+
+
+def actualizar_impuesto_comision(comision):
+    gasto = impuesto_registrado(comision.folio)
+    if gasto is None:
+        return
+    concepto = gasto.concepto
+    marca = f"#{comision.folio} - "
+    if marca in concepto:
+        concepto = concepto[:concepto.index(marca) + len(marca)] + comision.nombre
+    base().update({"concepto": concepto, "fecha": comision.fecha_pago}, Query().folio == gasto.folio)
 

@@ -1,5 +1,6 @@
 from datetime import date
 from nicegui import run, ui
+import clientes
 import datos_prueba
 import ganancias
 import gastos
@@ -81,6 +82,37 @@ class EditorPrecios:
         return [ganancias.a_centavos(v or 0) for v in self.valores]
 
 
+class CampoContacto:  # Historia 21
+    def __init__(self, campo_cliente, cliente=None, limpiar=True):
+        guardado = clientes.buscar(cliente) if cliente else None
+        self.limpiar = limpiar
+        self.autollenado = None
+        with ui.row().classes("w-full no-wrap"):
+            self.plataforma = ui.select(clientes.PLATAFORMAS, label="Contacto (opcional)", value=None, clearable=True).classes("w-48")
+            self.contacto = ui.input("Usuario, correo o número", value="").classes("grow")
+        if guardado and guardado.tiene_contacto():
+            self._llenar(guardado)
+        campo_cliente.on_value_change(self._cambiar_cliente)
+
+    def _llenar(self, guardado):
+        self.plataforma.value, self.contacto.value = guardado.plataforma, guardado.contacto
+        self.autollenado = (guardado.plataforma, guardado.contacto)
+
+    def _cambiar_cliente(self, e):
+        guardado = clientes.buscar(e.value or "")
+        if guardado and guardado.tiene_contacto():
+            self._llenar(guardado)
+        elif self.limpiar and self.autollenado == self.valores():
+            self.reiniciar()
+
+    def valores(self):
+        return self.plataforma.value, self.contacto.value
+
+    def reiniciar(self):
+        self.plataforma.value, self.contacto.value = None, ""
+        self.autollenado = None
+
+
 def montos(por_moneda):
     """{"MXN": 1000, "USD": 500} -> "$10.00 + US$5.00" """
     return " + ".join(ganancias.formato_dinero(v, m) for m, v in por_moneda.items()) or ganancias.formato_dinero(0)
@@ -115,7 +147,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
         with ui.card().classes("w-full"):
             nombre = ui.input("Nombre de la comisión").classes("w-full")
-            cliente = ui.input("Nombre del cliente").classes("w-full")
+            cliente = ui.input("Nombre del cliente", autocomplete=clientes.nombres()).classes("w-full")
+            contacto = CampoContacto(cliente)  # Historia 21
             with ui.row().classes("w-full no-wrap"):
                 producto = ui.select(list(ganancias.PRODUCTOS), label="Producto", value="Ilustración").classes("grow")
                 variante = ui.select(ganancias.PRODUCTOS["Ilustración"], label="Variante", value=ganancias.PRODUCTOS["Ilustración"][0]).classes("grow")
@@ -137,7 +170,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 boton_registrar.disable()  # la consulta al DOF puede tardar
                 try:
                     datos = (nombre.value, cliente.value, producto.value, variante.value, precios.precios(), fecha_limite.value, fecha_pago.value, moneda.value, tiempo.value, metodo_pago.value)
+                    clientes.validar_contacto(*contacto.valores())  # Historia 21
                     comision = await run.io_bound(ganancias.registrar, *datos)
+                    clientes.guardar_contacto(comision.cliente, *contacto.valores())
                 except ValueError as error:
                     ui.notify(str(error), type="warning")
                     return
@@ -148,6 +183,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 ui.notify(f"Comisión registrada con folio {comision.folio}", type="positive")
                 nombre.value = ""
                 cliente.value = ""
+                contacto.reiniciar()  # Historia 21
+                cliente.set_autocomplete(clientes.nombres())
                 precios.reiniciar()
                 moneda.value = "MXN"
                 fecha_limite.value = ""
@@ -170,6 +207,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 historial.refresh()
 
             cuenta = ganancias.pendientes()  # por hacer y por cobrar
+            guardados = clientes.contactos()  # Historia 21
             ui.label(f"Pendientes por hacer: {cuenta['por_hacer']}    " f"Pendientes por cobrar: {cuenta['por_cobrar']}")
 
             ui.label("Agrupar por:")
@@ -218,7 +256,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         ui.label("Clientes que te deben").classes("font-bold")
                         for cliente_deudor, deuda in adeudos.items():
                             with ui.row().classes("w-full justify-between"):
-                                ui.label(cliente_deudor)
+                                with ui.column().classes("gap-0"):
+                                    ui.label(cliente_deudor)
+                                    ui.label(clientes.contacto_de(cliente_deudor, guardados)).classes("text-xs text-gray-500")  # Historia 21
                                 ui.label(montos(deuda))
             elif mes_visible == SIN_FECHA:
                 comisiones = ganancias.sin_mes()
@@ -232,6 +272,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                             ui.label(f"#{c.folio}").classes("text-xs text-gray-400")
                             ui.label(c.nombre).classes("font-bold")
                             ui.label(c.cliente).classes("text-sm text-gray-500")
+                            ui.label(clientes.contacto_de(c.cliente, guardados)).classes("text-xs text-gray-400")  # Historia 21
                             ui.label(f"{c.producto} · {c.variante}").classes("text-sm")
                             ui.select(ganancias.ESTADOS, value=c.estado, on_change=lambda e, c=c: cambiar_estado(c, e.value)).props("dense")
                         with ui.column().classes("gap-0 text-sm text-gray-500 shrink-0 whitespace-nowrap"):
@@ -268,6 +309,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         with ui.row().classes("items-center gap-2"):
                             ui.label(describir_extra(extra, c)).classes("text-sm")
                             if not c.pagada():
+                                ui.button("Editar", on_click=lambda c=c, i=i: dialogo_extra(c, i)).props("flat dense size=sm")  # Historia 18
                                 ui.button("Quitar", on_click=lambda c=c, i=i: quitar_extra(c, i)).props("flat dense size=sm")
                     with ui.row().classes("gap-1"):
                         if not c.pagada():
@@ -285,7 +327,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             with ui.dialog() as dialogo, ui.card():
                 ui.label(f"Editar #{comision.folio}")
                 e_nombre = ui.input("Nombre de la comisión", value=comision.nombre)
-                e_cliente = ui.input("Nombre del cliente", value=comision.cliente)
+                e_cliente = ui.input("Nombre del cliente", value=comision.cliente, autocomplete=clientes.nombres())
+                e_contacto = CampoContacto(e_cliente, comision.cliente, limpiar=False)  # Historia 21
                 e_producto = ui.select(list(ganancias.PRODUCTOS), label="Producto", value=comision.producto)
                 e_variante = ui.select(ganancias.PRODUCTOS[comision.producto], label="Variante", value=comision.variante)
                 e_moneda = ui.select(ganancias.MONEDAS, label="Moneda", value=comision.moneda)
@@ -301,21 +344,31 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                     e_moneda.disable()
                     e_precios.desactivar()
                     ui.label("Ya está pagada: quita el pago para cambiar precios, cantidad o moneda").classes("text-xs text-gray-500")
+                    e_fecha_pago = ui.date_input("Fecha de pago", value=comision.fecha_pago)  # Historia 18
+                    e_metodo = ui.select(ganancias.METODO_PAGO, label="Método de pago", value=comision.metodo_pago).classes("w-full")
+                    if comision.moneda != "MXN":
+                        ui.label("Si cambias la fecha de pago se vuelve a consultar el tipo de cambio del DOF").classes("text-xs text-gray-500")
 
-                def guardar():
+                async def guardar():
+                    boton_guardar.disable()
                     try:
                         datos = (e_nombre.value, e_cliente.value, e_producto.value, e_variante.value, e_precios.precios(), e_moneda.value, e_limite.value)
-                        ganancias.editar(comision.folio, *datos)
+                        pago = (e_fecha_pago.value, e_metodo.value) if comision.pagada() else (None, None)
+                        clientes.validar_contacto(*e_contacto.valores())  # Historia 21
+                        actualizada = await run.io_bound(ganancias.editar, comision.folio, *datos, *pago)
+                        clientes.guardar_contacto(actualizada.cliente, *e_contacto.valores())
                     except ValueError as error:
                         ui.notify(str(error), type="warning")
                         return
+                    finally:
+                        boton_guardar.enable()
                     dialogo.close()
                     ui.notify(f"#{comision.folio} actualizada", type="positive")
                     historial.refresh()
 
                 with ui.row():
                     ui.button("Cancelar", on_click=dialogo.close).props("flat")
-                    ui.button("Guardar", on_click=guardar)
+                    boton_guardar = ui.button("Guardar", on_click=guardar)
             dialogo.open()
 
         def dialogo_eliminar(comision):
@@ -323,6 +376,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 ui.label(f"¿Eliminar \"{comision.nombre}\" (#{comision.folio})?")
                 aviso = "Se borra por completo y no se puede deshacer. Si la comisión sí existió pero no se hizo, mejor cámbiala a Cancelado."
                 ui.label(aviso).classes("text-sm text-gray-500")
+                impuesto = gastos.impuesto_registrado(comision.folio)  # Historia 18
+                if impuesto:
+                    ui.label(f"También se borrará su impuesto registrado en Gastos (#{impuesto.folio}).").classes("text-sm text-gray-500")
 
                 def confirmar():
                     ganancias.eliminar(comision.folio)
@@ -335,13 +391,15 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                     ui.button("Eliminar", on_click=confirmar).props("color=negative")
             dialogo.open()
 
-        def dialogo_extra(comision):
+        def dialogo_extra(comision, indice=None):
+            actual = comision.extras[indice] if indice is not None else {"nombre": "", "tipo": "fijo", "valor": None, "veces": 1}  # Historia 18
+            valor_actual = actual["valor"] / 100 if actual["tipo"] == "fijo" and actual["valor"] is not None else actual["valor"]
             with ui.dialog() as dialogo, ui.card():
                 ui.label(f"Costo extra para \"{comision.nombre}\" (se suma a cada {ganancias.UNIDAD[comision.producto][0]})")
-                nombre_extra = ui.input("Nombre (ej. Personaje extra)")
-                tipo_extra = ui.select(ganancias.TIPOS_EXTRA, label="Tipo", value="fijo")
-                valor_extra = ui.number(f"Monto ({comision.moneda}) o porcentaje", min=0)
-                veces_extra = ui.number("Veces (c/u)", value=1, min=1, step=1, precision=0)
+                nombre_extra = ui.input("Nombre (ej. Personaje extra)", value=actual["nombre"])
+                tipo_extra = ui.select(ganancias.TIPOS_EXTRA, label="Tipo", value=actual["tipo"])
+                valor_extra = ui.number(f"Monto ({comision.moneda}) o porcentaje", value=valor_actual, min=0)
+                veces_extra = ui.number("Veces (c/u)", value=actual["veces"], min=1, step=1, precision=0)
 
                 def confirmar():
                     try:
@@ -352,7 +410,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                             valor = int(valor)
                         else:
                             raise ValueError("El porcentaje debe ser un número entero")
-                        ganancias.agregar_extra(comision.folio, nombre_extra.value, tipo_extra.value, valor, int(veces_extra.value or 0))
+                        datos = (nombre_extra.value, tipo_extra.value, valor, int(veces_extra.value or 0))
+                        if indice is None:
+                            ganancias.agregar_extra(comision.folio, *datos)
+                        else:
+                            ganancias.editar_extra(comision.folio, indice, *datos)
                     except ValueError as error:
                         ui.notify(str(error), type="warning")
                         return
@@ -361,7 +423,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
                 with ui.row():
                     ui.button("Cancelar", on_click=dialogo.close).props("flat")
-                    ui.button("Agregar", on_click=confirmar)
+                    ui.button("Agregar" if indice is None else "Guardar", on_click=confirmar)
             dialogo.open()
 
         def quitar_extra(comision, indice):
@@ -414,8 +476,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             historial.refresh()
 
         def quitar_pago(comision):
+            impuesto = gastos.impuesto_registrado(comision.folio)  # Historia 18
             ganancias.quitar_pago(comision.folio)
-            ui.notify(f"#{comision.folio} regresó a por cobrar")
+            ui.notify(f"#{comision.folio} regresó a por cobrar" + (f" y se quitó su impuesto de Gastos (#{impuesto.folio})" if impuesto else ""))
             historial.refresh()
 
         historial()
@@ -469,7 +532,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                             ui.label(f"{f.concepto} (día {f.dia} de cada mes, desde {titulo(f.mes_inicio)})")
                             with ui.row().classes("items-center gap-2"):
                                 ui.label(gastos.formato_dinero(f.monto))
+                                ui.button("Editar", on_click=lambda f=f: dialogo_editar_fijo(f)).props("flat dense size=sm")  # Historia 18
                                 ui.button("Dejar de repetir", on_click=lambda f=f: desactivar_gasto_fijo(f)).props("flat dense size=sm color=negative")
+                                ui.button("Eliminar", on_click=lambda f=f: dialogo_eliminar_fijo(f)).props("flat dense size=sm color=negative")
 
             meses_pagos = {c.mes_pago() for c in ganancias.todas() if c.pagada()}
             meses = sorted(set(gastos.meses()) | meses_pagos, reverse=True)
@@ -562,6 +627,51 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             gastos.cancelar_fijo(fijo.folio)
             ui.notify(f"\"{fijo.concepto}\" ya no se repetirá en los próximos meses")
             historial_gastos.refresh()
+
+        # Historia 18
+        def dialogo_editar_fijo(fijo):
+            cargos = gastos.cargos_de_fijo(fijo.folio)
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"Editar gasto fijo \"{fijo.concepto}\"")
+                e_concepto = ui.input("Concepto del gasto", value=fijo.concepto)
+                e_monto = ui.number("Monto mensual (MXN)", value=fijo.monto / 100, min=0, step=0.01)
+                e_dia = ui.number("Día de cobro (1 a 31)", value=fijo.dia, min=1, max=31, step=1, precision=0)
+                e_generados = ui.checkbox(f"Aplicar también a los {len(cargos)} cargos ya generados", value=False)
+                ui.label("Si no la marcas, el cambio solo aplica a los meses que vienen").classes("text-xs text-gray-500")
+
+                def guardar():
+                    try:
+                        centavos = gastos.a_centavos(e_monto.value or 0)
+                        gastos.editar_fijo(fijo.folio, e_concepto.value, centavos, int(e_dia.value or 0), aplicar_generados=e_generados.value)
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    dialogo.close()
+                    ui.notify(f"Gasto fijo \"{e_concepto.value.strip()}\" actualizado", type="positive")
+                    historial_gastos.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Guardar", on_click=guardar)
+            dialogo.open()
+
+        def dialogo_eliminar_fijo(fijo):
+            cargos = gastos.cargos_de_fijo(fijo.folio)
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"¿Eliminar el gasto fijo \"{fijo.concepto}\"?")
+                ui.label("Ya no se repetirá y no se puede deshacer.").classes("text-sm text-gray-500")
+                e_generados = ui.checkbox(f"Borrar también sus {len(cargos)} cargos ya generados", value=False)
+
+                def confirmar():
+                    gastos.eliminar_fijo(fijo.folio, eliminar_generados=e_generados.value)
+                    dialogo.close()
+                    ui.notify(f"Gasto fijo \"{fijo.concepto}\" eliminado")
+                    historial_gastos.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Eliminar", on_click=confirmar).props("color=negative")
+            dialogo.open()
 
         def dialogo_editar_gasto(gasto):
             with ui.dialog() as dialogo, ui.card():
