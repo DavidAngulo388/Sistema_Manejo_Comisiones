@@ -7,6 +7,7 @@ Notas:
 """
 
 import ganancias
+import gastos
 
 # ---------- Total de ganancias de cada mes ----------
 
@@ -26,11 +27,6 @@ def ganancia_del_mes(mes):
     return ganancias.total(cobradas_en_mes(mes))
 
 
-def meses():
-    """Meses con al menos un pago, del más reciente al más antiguo."""
-    return sorted({c.mes_pago() for c in ganancias.todas() if c.pagada()}, reverse=True)
-
-
 def por_metodo_pago(mes):
     """{método: centavos de peso} cobrados en el mes "AAAA-MM" con cada método."""
     totales = {}
@@ -38,3 +34,28 @@ def por_metodo_pago(mes):
         metodo = c.metodo_pago or "Sin especificar"
         totales[metodo] = totales.get(metodo, 0) + c.monto_mxn()
     return totales
+
+"""HU15: Que el sistema calcule automáticamente el total de gastos de cada mes
+Modulo: [Gestión mensual]
+Autor: Axel
+Asignación: Angel y Jovanna"""
+
+def gasto_del_mes(mes):
+    """Centavos de peso gastados en el mes "AAAA-MM"."""
+    return gastos.gasto_del_mes(mes)
+
+def meses():
+    """Meses con al menos un pago o un gasto, del más reciente al más antiguo."""
+    con_pagos = {c.mes_pago() for c in ganancias.todas() if c.pagada()}
+    return sorted(con_pagos | set(gastos.meses()), reverse=True)
+
+"""
+HU16: Que el sistema calcule el balance de cada mes (ganancias - gastos)
+Modulo: [Gestión mensual]
+Autor: Axel
+Asignación: Angel y Jovanna
+"""
+def balance_del_mes(mes):
+    """Centavos de peso: ganancia del mes menos gastos del mes (puede ser negativo)."""
+    return ganancia_del_mes(mes) - gasto_del_mes(mes)
+

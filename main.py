@@ -559,7 +559,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             global mes_gestion
             meses = gestionmensual.meses()
             if not meses:
-                ui.label("Aún no hay pagos registrados").classes("text-gray-500")
+                ui.label("Aún no hay pagos ni gastos registrados").classes("text-gray-500")
                 return
             if mes_gestion not in meses:
                 mes_gestion = meses[0]
@@ -568,6 +568,11 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
             # Total de ganancias del mes (por fecha de pago)
             ui.label(f"Ganancia del mes: " f"{ganancias.formato_dinero(gestionmensual.ganancia_del_mes(mes_gestion))} MXN")
+            ui.label(f"Gastos del mes: {gastos.formato_dinero(gestionmensual.gasto_del_mes(mes_gestion))} MXN")
+            balance = gestionmensual.balance_del_mes(mes_gestion)
+            color = "text-green-700" if balance > 0 else "text-red-600" if balance < 0 else "text-gray-500"
+            ui.label(f"Balance del mes: {ganancias.formato_dinero(balance)} MXN").classes(f"font-bold {color}")
+
             ui.label("Por método de pago:")
             for metodo, centavos in gestionmensual.por_metodo_pago(mes_gestion).items():
                 ui.label(f"{metodo}: {ganancias.formato_dinero(centavos)}")
