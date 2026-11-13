@@ -4,10 +4,21 @@ Notas:
 - La ganancia de un mes es lo que se cobró en ese mes según la FECHA DE PAGO de cada comisión, sin importar su fecha límite.
   Ej.: una comisión con fecha límite en octubre pagada en marzo suma a la ganancia de marzo.
 - Los montos son centavos de peso (las comisiones en USD cuentan con su equivalente en MXN, fijado al pagarse).
+- La meta mensual es una sola cantidad que aplica a todos los meses; se guarda en "datos_tinydb/gestionmensual.json".
 """
 
+from pathlib import Path
+from tinydb import TinyDB, Query
 import ganancias
 import gastos
+
+ARCHIVO = Path(__file__).parent / "datos_tinydb" / "gestionmensual.json"
+
+
+def base():
+    ARCHIVO.parent.mkdir(exist_ok=True)
+    return TinyDB(ARCHIVO, indent=2, ensure_ascii=False)
+
 
 # ---------- Total de ganancias de cada mes ----------
 
@@ -59,3 +70,39 @@ def balance_del_mes(mes):
     """Centavos de peso: ganancia del mes menos gastos del mes (puede ser negativo)."""
     return ganancia_del_mes(mes) - gasto_del_mes(mes)
 
+
+# ---------- Meta mensual ----------
+
+"""
+HU11: Como usuario, quiero definir una meta de ganancias mensual para poder saber cuánto me falta por alcanzar
+Modulo: [Meta mensual]
+Asignación: Angel y Jovanna
+"""
+def meta_mensual():
+    """Meta de ganancias mensual en centavos de peso, o None si no se ha definido."""
+    guardado = base().get(Query().clave == "meta_mensual")
+    return guardado["valor"] if guardado else None
+
+
+def cambiar_meta_mensual(centavos):
+    """Guarda la meta de ganancias mensual (centavos de peso, mayor a 0). Regresa la meta guardada."""
+    if not isinstance(centavos, int) or centavos <= 0:
+        raise ValueError("La meta mensual debe ser mayor a 0")
+    base().upsert({"clave": "meta_mensual", "valor": centavos}, Query().clave == "meta_mensual")
+    return meta_mensual()
+
+
+def quitar_meta_mensual():
+    """Borra la meta mensual."""
+    base().remove(Query().clave == "meta_mensual")
+
+
+def falta_para_meta(mes):
+    """Centavos de peso que faltan para alcanzar la meta en el mes "AAAA-MM".
+
+    Regresa 0 si ya se alcanzó o se superó, y None si no hay meta definida.
+    """
+    meta = meta_mensual()
+    if meta is None:
+        return None
+    return max(meta - ganancia_del_mes(mes), 0)

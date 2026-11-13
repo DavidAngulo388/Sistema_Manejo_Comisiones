@@ -756,6 +756,39 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
         ui.label("Gestión mensual").classes("text-3xl")
 
+        def tarjeta_meta(mes):
+            """Historia 11: definir la meta de ganancias mensual y ver cuánto falta en el mes."""
+            meta = gestionmensual.meta_mensual()
+            with ui.card().classes("w-full"):
+                ui.label("Meta mensual").classes("font-bold")
+                with ui.row().classes("w-full items-center gap-2 no-wrap"):
+                    campo_meta = ui.number("Meta de ganancias (MXN)", value=meta / 100 if meta else None, min=0, step=0.01).props("dense").classes("grow")
+                    ui.button("Guardar", on_click=lambda: guardar_meta(campo_meta.value)).props("dense size=sm")
+                    if meta:
+                        ui.button("Quitar", on_click=quitar_meta).props("flat dense size=sm color=negative")
+                if meta is None:
+                    ui.label("Aún no has definido una meta mensual").classes("text-sm text-gray-500")
+                    return
+                falta = gestionmensual.falta_para_meta(mes)
+                if falta == 0:
+                    ui.label(f"¡Meta de {titulo(mes)} alcanzada! ({ganancias.formato_dinero(meta)} MXN)").classes("font-bold text-green-700")
+                else:
+                    ui.label(f"Te faltan {ganancias.formato_dinero(falta)} MXN para tu meta de {ganancias.formato_dinero(meta)} MXN en {titulo(mes)}")
+
+        def guardar_meta(valor):
+            try:
+                meta = gestionmensual.cambiar_meta_mensual(ganancias.a_centavos(valor or 0))
+            except ValueError as error:
+                ui.notify(str(error).replace("Precio", "Monto").replace("precio", "monto"), type="warning")
+                return
+            ui.notify(f"Meta mensual guardada: {ganancias.formato_dinero(meta)} MXN", type="positive")
+            gestion.refresh()
+
+        def quitar_meta():
+            gestionmensual.quitar_meta_mensual()
+            ui.notify("Meta mensual eliminada")
+            gestion.refresh()
+
         @ui.refreshable
         def gestion():
             def cambiar_mes(e):
@@ -767,6 +800,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             meses = gestionmensual.meses()
             if not meses:
                 ui.label("Aún no hay pagos ni gastos registrados").classes("text-gray-500")
+                tarjeta_meta(date.today().strftime("%Y-%m"))
                 return
             if mes_gestion not in meses:
                 mes_gestion = meses[0]
@@ -779,6 +813,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             balance = gestionmensual.balance_del_mes(mes_gestion)
             color = "text-green-700" if balance > 0 else "text-red-600" if balance < 0 else "text-gray-500"
             ui.label(f"Balance del mes: {ganancias.formato_dinero(balance)} MXN").classes(f"font-bold {color}")
+
+            tarjeta_meta(mes_gestion)  # Historia 11
 
             ui.label("Por método de pago:")
             for metodo, centavos in gestionmensual.por_metodo_pago(mes_gestion).items():
