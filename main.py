@@ -1,5 +1,6 @@
 from datetime import date
 from nicegui import run, ui
+import alertas
 import clientes
 import datos_prueba
 import estadisticas
@@ -146,6 +147,35 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
         ui.label("Comisiones").classes("text-3xl")
 
+        COLOR_ALERTA = {"vencida": "text-red-700", "hoy": "text-orange-600", "proxima": "text-amber-700"}  # Historia 26
+
+        contenedor_aviso = ui.column().classes("w-full")
+
+        def aviso_fechas():
+            avisos = alertas.proximas()
+            contenedor_aviso.clear()
+            with contenedor_aviso, ui.card().classes("w-full bg-amber-50" if avisos else "w-full"):
+                with ui.row().classes("w-full items-center justify-between no-wrap"):
+                    ui.label("⚠ Fechas límite próximas" if avisos else "Sin fechas límite próximas").classes("font-bold" if avisos else "text-sm text-gray-500")
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        campo_dias = ui.number("Días de anticipación", value=alertas.dias_anticipacion(), min=0, max=alertas.DIAS_MAXIMO, step=1, precision=0).props("dense").classes("w-36")
+                        ui.button("Aplicar", on_click=lambda: guardar_dias(campo_dias.value)).props("dense size=sm")
+                for c, dias in avisos:
+                    with ui.row().classes(f"w-full items-center gap-2 no-wrap {COLOR_ALERTA[alertas.nivel(dias)]}"):
+                        ui.label(alertas.texto(dias)).classes("font-semibold whitespace-nowrap")
+                        ui.label(f"#{c.folio}").classes("text-xs text-gray-400")
+                        ui.label(f"{c.nombre} ({c.cliente})").classes("text-sm")
+                        ui.label(f"· {ganancias.ESTADOS[c.estado]}").classes("text-sm text-gray-500")
+
+        def guardar_dias(valor):
+            try:
+                dias = alertas.cambiar_dias_anticipacion(valor)
+            except ValueError as error:
+                ui.notify(str(error), type="warning")
+                return
+            ui.notify(f"Te avisaré con {dias} días de anticipación", type="positive")
+            historial.refresh()
+
         with ui.card().classes("w-full"):
             nombre = ui.input("Nombre de la comisión").classes("w-full")
             cliente = ui.input("Nombre del cliente", autocomplete=clientes.nombres()).classes("w-full")
@@ -208,6 +238,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 historial.refresh()
 
             cuenta = ganancias.pendientes()  # por hacer y por cobrar
+            aviso_fechas()  # Historia 26
+            alerta_de = {c.folio: d for c, d in alertas.proximas()}
             guardados = clientes.contactos()  # Historia 21
             ui.label(f"Pendientes por hacer: {cuenta['por_hacer']}    " f"Pendientes por cobrar: {cuenta['por_cobrar']}")
 
@@ -279,6 +311,8 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                         with ui.column().classes("gap-0 text-sm text-gray-500 shrink-0 whitespace-nowrap"):
                             if c.fecha_limite:
                                 ui.label(f"Fecha límite: {c.fecha_limite}")
+                            if c.folio in alerta_de:  # Historia 26
+                                ui.label(f"⚠ {alertas.texto(alerta_de[c.folio])}").classes(f"font-semibold {COLOR_ALERTA[alertas.nivel(alerta_de[c.folio])]}")
                             if c.pagada():
                                 ui.label(f"Fecha de pago: {c.fecha_pago}")
                                 ui.label(f"Método: {c.metodo_pago or 'Sin especificar'}")
@@ -785,5 +819,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             gestion.refresh()  # por si hubo pagos nuevos en Comisiones
 
     mostrar("comisiones")
+
+    pendientes_fecha = len(alertas.proximas())  # Historia 26
+    if pendientes_fecha:
+        ui.timer(0.5, lambda: ui.notify(f"Tienes {pendientes_fecha} {'comisión' if pendientes_fecha == 1 else 'comisiones'} con fecha límite próxima o vencida", type="warning"), once=True)
 
 ui.run(title="Comisiones", port=8081, reload=True)
