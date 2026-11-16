@@ -99,6 +99,13 @@ def quitar_meta_mensual():
     base().remove(Query().clave == "meta_mensual")
 
 
+"""
+HU12: Como usuario quiero un contador de cuánto dinero
+me falta para alcanzar la meta mensual
+Módulo: [Meta mensual]
+Autor: Jovanna
+Asignación: Angel y Jovanna
+"""
 def falta_para_meta(mes):
     """Centavos de peso que faltan para alcanzar la meta en el mes "AAAA-MM".
 
@@ -108,27 +115,6 @@ def falta_para_meta(mes):
     if meta is None:
         return None
     return max(meta - ganancia_del_mes(mes), 0)
-
-"""
-HU12: Como usuario quiero un contador de cuánto dinero 
-me falta para alcanzar la meta mensual
-Módulo: [Meta mensual]
-Autor: Jovanna
-Asignación: Angel y Jovanna
-"""
-
-def contador(mes):
-    # regresa un contador el cual indica la meta, 
-    # la ganancia y lo que le falta al usuario
-
-    meta = meta_mensual()
-    ganancia = ganancia_del_mes(mes)
-    falta = falta_para_meta(mes)
-    return {
-        "Mi Meta Mensual": meta,
-        "Ganancias": ganancia,
-        "Restante": falta
-    }
 
 # ------ Gestión Mensual ------
 """
