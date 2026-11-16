@@ -789,6 +789,15 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             ui.notify("Meta mensual eliminada")
             gestion.refresh()
 
+        def grafica_mensual():
+            """Historia 24: ganancias y gastos de cada mes en barras, y el balance como línea (en pesos)."""
+            resumen = gestionmensual.resumen_por_mes()
+            def serie(nombre, tipo, clave):
+                return {"name": nombre, "type": tipo, "data": [round(r[clave] / 100, 2) for r in resumen.values()]}
+            ui.label("Ganancias y gastos por mes (MXN)").classes("font-bold")
+            ui.echart({"animation": False, "tooltip": {"trigger": "axis"}, "legend": {}, "xAxis": {"type": "category", "data": [titulo(m) for m in resumen]}, "yAxis": {"type": "value"},
+                "series": [serie("Ganancias", "bar", "Ganancias del Mes"), serie("Gastos", "bar", "Gastos del Mes"), serie("Balance", "line", "Balance del Mes")]}).classes("w-full h-72")
+
         @ui.refreshable
         def gestion():
             def cambiar_mes(e):
@@ -804,6 +813,9 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
                 return
             if mes_gestion not in meses:
                 mes_gestion = meses[0]
+
+            grafica_mensual()  # Historia 24
+
             with ui.element("div").classes("w-full overflow-x-auto"):
                 ui.toggle({m: titulo(m) for m in meses}, value=mes_gestion, on_change=cambiar_mes).props("no-wrap")
 

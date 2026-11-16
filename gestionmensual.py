@@ -149,6 +149,11 @@ def resumen_mensual(mes):
     }
 
 
+def resumen_por_mes():
+    """{mes "AAAA-MM": resumen_mensual(mes)} de cada mes con pagos o gastos, del más antiguo al más reciente."""
+    return {mes: resumen_mensual(mes) for mes in reversed(meses())}
+
+
 
 """
 HU33: Como usuario quiero establecer un gasto máximo mensual para
