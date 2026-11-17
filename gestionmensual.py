@@ -151,7 +151,33 @@ Asignación: Angel y Jovanna
 
 def gasto_maximo_mensual():
     saved = base().get(Query().clave == "gasto_maximo_mensual")
-    return saved["Valor"] if saved else None
+    return saved["valor"] if saved else None
+
+def cambiar_gasto_maximo_mensual(centavos):
+    """Guarda el gasto máximo mensual (centavos de peso, mayor a 0). Regresa lo guardado."""
+    if not isinstance(centavos, int) or centavos <= 0:
+        raise ValueError("El gasto máximo mensual debe ser mayor a 0")
+    base().upsert(
+        {"clave": "gasto_maximo_mensual", "valor": centavos},
+        Query().clave == "gasto_maximo_mensual",
+    )
+    return gasto_maximo_mensual()
+
+
+def quitar_gasto_maximo_mensual():
+    """Borra el gasto máximo mensual."""
+    base().remove(Query().clave == "gasto_maximo_mensual")
+
+
+def margen_de_gasto(mes):
+    """Centavos que aún se pueden gastar en el mes "AAAA-MM".
+
+    Es negativo si ya se pasó del máximo, y None si no hay máximo definido.
+    """
+    maximo = gasto_maximo_mensual()
+    if maximo is None:
+        return None
+    return maximo - gasto_del_mes(mes)
 
 """
 HU34: Como usuario, quiero comparar los totales del mes actual
@@ -163,21 +189,40 @@ Asignación: Angel y Jovanna
 def mes_actual():
     return date.today().strftime("%Y-%m")
 
-def mes_anterior():
-    return (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+def mes_anterior(mes=None):
+    if mes is None:
+        primero = date.today().replace(day=1)
+    else:
+        anio, mes = map(int, mes.split("-"))
+        primero = date(anio, mes, 1)
+    return (primero - timedelta(days=1)).strftime("%Y-%m")
 
-def comparar_meses():
-    mes_act = mes_actual()
-    mes_ant = mes_anterior()
-    ganancia_act = ganancia_del_mes(mes_act)
-    ganancia_ant = ganancia_del_mes(mes_ant)
-    diferencia = ganancia_act - ganancia_ant
+def comparar_meses(mes=None):
+    mes_act = mes or mes_actual()
+    mes_ant = mes_anterior(mes_act)
+
+    balance_act = balance_del_mes(mes_act)
+    balance_ant = balance_del_mes(mes_ant)
+    diferencia = balance_act - balance_ant
+
+    if diferencia > 0:
+        resultado = "Ganaste más que el mes anterior"
+    elif diferencia < 0:
+        resultado = "Ganaste menos que el mes anterior"
+    else:
+        resultado = "Igual que el mes anterior"
+
     return {
-        "Gastos de Mes Actual": mes_act,
-        "Ganancia Actual": ganancia_act,
-        "Gastos de Mes Anterior": mes_ant,
-        "Ganancia Anterior": ganancia_ant,
-        "Diferencia": diferencia
+        "Mes Actual": mes_act,
+        "Ganancias Actual": ganancia_del_mes(mes_act),
+        "Gastos Actual": gasto_del_mes(mes_act),
+        "Balance Actual": balance_act,
+        "Mes Anterior": mes_ant,
+        "Ganancias Anterior": ganancia_del_mes(mes_ant),
+        "Gastos Anterior": gasto_del_mes(mes_ant),
+        "Balance Anterior": balance_ant,
+        "Diferencia": diferencia,
+        "Resultado": resultado,
     }
 
 """
@@ -188,14 +233,20 @@ Autor: Jovanna
 Asignación: Angel y Jovanna
 """
 def desglose_gastos(mes):
+    fijos = gastos.total(gastos.fijos_del_mes(mes))
+    personales = gastos.total(gastos.personales_del_mes(mes))
+    impuestos = gastos.total(gastos.impuestos_registrados_del_mes(mes))
+    total = fijos + personales + impuestos
 
-    # gastos fijos
-    gastos_fijos = sum(g.monto for g in gastos.gastos_fijos_mes(mes))
-    #personales
-    gastos_personales = sum(g.monto for g in gastos.gastos_personales_mes(mes))
+    def pct(parte):
+        return round(parte / total * 100, 1) if total > 0 else 0
 
-    return{
-        "Mis Gastos Fijos del Mes": gastos_fijos,
-        "Mis Gastos Personales del Mes": gastos_personales,
-        "Total de Gastos del Mes": gastos_fijos + gastos_personales
+    return {
+        "Mis Gastos Fijos del Mes": fijos,
+        "Mis Gastos Personales del Mes": personales,
+        "Impuestos del Mes": impuestos,
+        "Total de Gastos del Mes": total,
+        "% Fijos": pct(fijos),
+        "% Personales": pct(personales),
+        "% Impuestos": pct(impuestos),
     }

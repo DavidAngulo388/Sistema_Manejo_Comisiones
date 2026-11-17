@@ -365,6 +365,18 @@ def del_mes(mes):
     """Todos los gastos asociados al mes "AAAA-MM"."""
     return [g for g in todos() if g.mes() == mes]
 
+def fijos_del_mes(mes):
+    """Todos los gastos fijos asociados al mes "AAAA-MM"."""
+    return [g for g in del_mes(mes) if g.fijo]
+
+def impuestos_registrados_del_mes(mes):
+    """Todos los gastos de impuestos asociados al mes "AAAA-MM"."""
+    return [g for g in del_mes(mes) if g.folio_comision is not None]
+
+def personales_del_mes(mes):
+    """Todos los gastos personales asociados al mes "AAAA-MM"."""
+    return [g for g in del_mes(mes) if not g.fijo and g.folio_comision is None]
+
 
 def meses():
     """Meses con al menos un gasto, del más reciente al más antiguo."""
