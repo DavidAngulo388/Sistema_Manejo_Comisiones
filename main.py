@@ -141,6 +141,7 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
         boton_comisiones = ui.button("Comisiones", on_click=lambda: mostrar("comisiones")).classes("grow")
         boton_gastos = ui.button("Gastos", on_click=lambda: mostrar("gastos")).classes("grow")
         boton_gestion = ui.button("Gestión mensual", on_click=lambda: mostrar("gestion")).classes("grow")
+        boton_clientes = ui.button("Clientes", on_click=lambda: mostrar("clientes")).classes("grow")  # Historia 27
 
     # ---------- Sección Comisiones ----------
     with ui.column().classes("w-full") as seccion_comisiones:
@@ -913,17 +914,103 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
 
         gestion()
 
+    # Historia 27
+    with ui.column().classes("w-full") as seccion_clientes:
+
+        ui.label("Clientes").classes("text-3xl")
+
+        with ui.card().classes("w-full"):
+            buscar_cliente = ui.input("Buscar cliente", on_change=lambda: lista_clientes.refresh()).props("clearable").classes("w-full")
+            with ui.row().classes("w-full items-center no-wrap"):
+                ui.label("Tipo:")
+                with ui.element("div").classes("overflow-x-auto"):
+                    tipo_cliente = ui.toggle(clientes.TIPOS, value=clientes.TODOS, on_change=lambda: lista_clientes.refresh()).props("no-wrap")
+            orden_clientes = ui.select(clientes.ORDENES, label="Ordenar por", value="mayor", on_change=lambda: lista_clientes.refresh()).classes("w-64")
+
+        @ui.refreshable
+        def lista_clientes():
+            fichas = clientes.directorio(tipo_cliente.value, orden_clientes.value, buscar_cliente.value or "")
+            if not fichas:
+                ui.label("No hay clientes que coincidan").classes("text-gray-500")
+                return
+            recibido = sum(f.recibido for f in fichas)
+            impuestos = sum(f.impuestos for f in fichas)
+            tasa = gastos.tasa_impuesto()
+            ui.label(f"{len(fichas)} {'cliente' if len(fichas) == 1 else 'clientes'} · Recibido: {ganancias.formato_dinero(recibido)} MXN · Impuestos: {ganancias.formato_dinero(impuestos)}").classes("text-gray-600")
+
+            for f in fichas:
+                with ui.card().classes("w-full"):
+                    with ui.row().classes("w-full items-start justify-between no-wrap"):
+                        with ui.column().classes("gap-0 min-w-0 shrink"):
+                            ui.label(f.nombre).classes("text-lg font-bold")
+                            ui.label(f.contacto).classes("text-sm text-gray-500")
+                            ui.label(f"Pago: {', '.join(f.metodos) or 'Sin especificar'} · Moneda: {', '.join(f.monedas) or '—'}").classes("text-sm")
+                        with ui.column().classes("gap-1 items-end shrink-0"):
+                            ui.badge(f.tipo).props("outline")
+                            ui.label(f"{len(f.comisiones)} {'comisión' if len(f.comisiones) == 1 else 'comisiones'}").classes("text-sm text-gray-500")
+                            ui.button("Editar contacto", on_click=lambda f=f: dialogo_contacto(f.nombre)).props("flat dense size=sm")
+                    ui.separator()
+                    with ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 text-sm"):
+                        ui.label("Pagado")
+                        ui.label(montos(f.pagado))
+                        ui.label("Recibido")
+                        ui.label(f"{ganancias.formato_dinero(f.recibido)} MXN")
+                        ui.label("Impuestos")
+                        ui.label(f"−{ganancias.formato_dinero(f.impuestos)} ({tasa:g} %)")
+                        ui.label("Neto").classes("font-bold")
+                        ui.label(f"{ganancias.formato_dinero(f.neto)} MXN").classes("font-bold")
+                        if f.debe:
+                            ui.label("Te debe").classes("text-amber-700")
+                            ui.label(montos(f.debe)).classes("text-amber-700")
+                    if f.comisiones:
+                        with ui.expansion("Ver comisiones").props("dense").classes("w-full text-sm"):
+                            for c in f.comisiones:
+                                with ui.row().classes(f"w-full items-center justify-between no-wrap px-2 rounded {COLOR_ESTADO[c.estado]}"):
+                                    ui.label(f"#{c.folio}").classes("text-xs text-gray-500 whitespace-nowrap")
+                                    ui.label(c.nombre).classes("grow truncate")
+                                    ui.label(ganancias.ESTADOS[c.estado]).classes("text-gray-600 whitespace-nowrap")
+                                    ui.label(ganancias.formato_dinero(c.precio, c.moneda) + (" ✓" if c.pagada() else "")).classes("whitespace-nowrap")
+                    else:
+                        ui.label("Sin comisiones registradas").classes("text-sm text-gray-500")
+
+        def dialogo_contacto(nombre_cliente):
+            with ui.dialog() as dialogo, ui.card():
+                ui.label(f"Contacto de {nombre_cliente}")
+                campo_nombre = ui.input("Cliente", value=nombre_cliente).props("readonly")
+                campo_contacto = CampoContacto(campo_nombre, nombre_cliente, limpiar=False)
+
+                def guardar():
+                    try:
+                        clientes.guardar_contacto(nombre_cliente, *campo_contacto.valores())
+                    except ValueError as error:
+                        ui.notify(str(error), type="warning")
+                        return
+                    dialogo.close()
+                    ui.notify(f"Contacto de {nombre_cliente} guardado", type="positive")
+                    lista_clientes.refresh()
+                    historial.refresh()
+
+                with ui.row():
+                    ui.button("Cancelar", on_click=dialogo.close).props("flat")
+                    ui.button("Guardar", on_click=guardar)
+            dialogo.open()
+
+        lista_clientes()
+
     def mostrar(seccion):
         """Cambia entre las secciones principales; el botón activo va relleno."""
         seccion_comisiones.set_visibility(seccion == "comisiones")
         seccion_gastos.set_visibility(seccion == "gastos")
         seccion_gestion.set_visibility(seccion == "gestion")
-        for boton, nombre in [(boton_comisiones, "comisiones"), (boton_gastos, "gastos"), (boton_gestion, "gestion")]:
+        seccion_clientes.set_visibility(seccion == "clientes")  # Historia 27
+        for boton, nombre in [(boton_comisiones, "comisiones"), (boton_gastos, "gastos"), (boton_gestion, "gestion"), (boton_clientes, "clientes")]:
             boton.props(remove="outline") if nombre == seccion else boton.props("outline")
         if seccion == "gastos":
             historial_gastos.refresh()
         elif seccion == "gestion":
             gestion.refresh()  # por si hubo pagos nuevos en Comisiones
+        elif seccion == "clientes":
+            lista_clientes.refresh()  # Historia 27
 
     mostrar("comisiones")
 
