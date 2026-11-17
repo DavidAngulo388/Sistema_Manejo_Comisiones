@@ -789,6 +789,61 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             ui.notify("Meta mensual eliminada")
             gestion.refresh()
 
+        def tarjeta_gasto_maximo(mes):
+            """Historia 33: definir el gasto máximo mensual y ver cuánto queda por gastar en el mes."""
+            maximo = gestionmensual.gasto_maximo_mensual()
+            with ui.card().classes("w-full"):
+                ui.label("Gasto máximo mensual").classes("font-bold")
+                with ui.row().classes("w-full items-center gap-2 no-wrap"):
+                    campo_maximo = ui.number("Gasto máximo (MXN)", value=maximo / 100 if maximo else None, min=0, step=0.01).props("dense").classes("grow")
+                    ui.button("Guardar", on_click=lambda: guardar_gasto_maximo(campo_maximo.value)).props("dense size=sm")
+                    if maximo:
+                        ui.button("Quitar", on_click=quitar_gasto_maximo).props("flat dense size=sm color=negative")
+                if maximo is None:
+                    ui.label("Aún no has definido un gasto máximo mensual").classes("text-sm text-gray-500")
+                    return
+                margen = gestionmensual.margen_de_gasto(mes)
+                if margen >= 0:
+                    ui.label(f"Te quedan {ganancias.formato_dinero(margen)} MXN por gastar de tu máximo de {ganancias.formato_dinero(maximo)} MXN en {titulo(mes)}")
+                else:
+                    ui.label(f"Te pasaste por {ganancias.formato_dinero(-margen)} MXN de tu máximo de {ganancias.formato_dinero(maximo)} MXN en {titulo(mes)}").classes("font-bold text-red-600")
+
+        def guardar_gasto_maximo(valor):
+            try:
+                maximo = gestionmensual.cambiar_gasto_maximo_mensual(ganancias.a_centavos(valor or 0))
+            except ValueError as error:
+                ui.notify(str(error).replace("Precio", "Monto").replace("precio", "monto"), type="warning")
+                return
+            ui.notify(f"Gasto máximo mensual guardado: {ganancias.formato_dinero(maximo)} MXN", type="positive")
+            gestion.refresh()
+
+        def quitar_gasto_maximo():
+            gestionmensual.quitar_gasto_maximo_mensual()
+            ui.notify("Gasto máximo mensual eliminado")
+            gestion.refresh()
+
+        def comparacion_mes_anterior(mes):
+            """Historia 34: balance del mes contra el del mes anterior."""
+            datos = gestionmensual.comparar_meses(mes)
+            dinero = ganancias.formato_dinero
+            ui.label(f"Comparación con {titulo(datos['Mes Anterior'])}").classes("font-bold")
+            ui.label(f"{titulo(mes)}: ganancias {dinero(datos['Ganancias Actual'])}, gastos {dinero(datos['Gastos Actual'])}, balance {dinero(datos['Balance Actual'])}")
+            ui.label(f"{titulo(datos['Mes Anterior'])}: ganancias {dinero(datos['Ganancias Anterior'])}, gastos {dinero(datos['Gastos Anterior'])}, balance {dinero(datos['Balance Anterior'])}")
+            signo = "+" if datos["Diferencia"] > 0 else ""
+            ui.label(f"Diferencia: {signo}{dinero(datos['Diferencia'])} MXN · {datos['Resultado']}")
+
+        def desglose_de_gastos(mes):
+            """Historia 35: cuánto se fue en gastos fijos, personales e impuestos."""
+            datos = gestionmensual.desglose_gastos(mes)
+            dinero = ganancias.formato_dinero
+            ui.label("Desglose de gastos").classes("font-bold")
+            if datos["Total de Gastos del Mes"] == 0:
+                ui.label("No hay gastos registrados en este mes").classes("text-sm text-gray-500")
+                return
+            ui.label(f"Fijos: {dinero(datos['Mis Gastos Fijos del Mes'])} ({datos['% Fijos']:g} %)")
+            ui.label(f"Personales: {dinero(datos['Mis Gastos Personales del Mes'])} ({datos['% Personales']:g} %)")
+            ui.label(f"Impuestos: {dinero(datos['Impuestos del Mes'])} ({datos['% Impuestos']:g} %)")
+
         def grafica_mensual():
             """Historia 24: ganancias y gastos de cada mes en barras, y el balance como línea (en pesos)."""
             resumen = gestionmensual.resumen_por_mes()
@@ -827,6 +882,10 @@ with ui.column().classes("max-w-2xl mx-auto p-4 w-full"):
             ui.label(f"Balance del mes: {ganancias.formato_dinero(balance)} MXN").classes(f"font-bold {color}")
 
             tarjeta_meta(mes_gestion)  # Historia 11
+            tarjeta_gasto_maximo(mes_gestion)  # Historia 33
+
+            comparacion_mes_anterior(mes_gestion)  # Historia 34
+            desglose_de_gastos(mes_gestion)  # Historia 35
 
             ui.label("Por método de pago:")
             for metodo, centavos in gestionmensual.por_metodo_pago(mes_gestion).items():

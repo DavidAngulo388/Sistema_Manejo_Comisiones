@@ -7,3 +7,5 @@ __pycache__/
 
 # Archivos de respaldo de TinyDB
 datos_tinydb/
+
+*.pdf
