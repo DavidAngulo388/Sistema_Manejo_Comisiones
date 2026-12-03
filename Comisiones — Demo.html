@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comisiones — Demo</title>
+<style>
+:root{color-scheme:light;--azul:#5898d4;--rojo:#c10015;--gris:#6b7280;--borde:#d1d5db}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#111827;font:15px/1.45 Roboto,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:42rem;margin:0 auto;padding:1rem;display:flex;flex-direction:column;gap:.75rem}
+h1{font-size:1.875rem;font-weight:400;margin:.25rem 0}
+p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.aviso-demo{display:flex;gap:.75rem;align-items:center;justify-content:space-between;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:.5rem .75rem;font-size:.8rem;color:#1e3a5f}
+nav{display:flex;gap:.5rem;flex-wrap:wrap}
+nav button{flex:1 1 7rem}
+button{font:inherit;font-size:.8rem;font-weight:500;text-transform:uppercase;letter-spacing:.02em;border:1px solid var(--azul);background:var(--azul);color:#fff;border-radius:4px;padding:.45rem .8rem;cursor:pointer;white-space:nowrap}
+button.contorno{background:#fff;color:var(--azul)}
+button.plano{background:transparent;border-color:transparent;color:var(--azul);padding:.2rem .45rem}
+button.plano:hover{background:rgba(88,152,212,.12)}
+button.neg{background:var(--rojo);border-color:var(--rojo)}
+button.plano.neg{background:transparent;border-color:transparent;color:var(--rojo)}
+button.chico{padding:.2rem .6rem;font-size:.75rem}
+button.ancho{width:100%}
+label.campo{display:flex;flex-direction:column;font-size:.72rem;color:var(--gris);gap:1px;min-width:0}
+input,select{font:inherit;color:#111827;border:0;border-bottom:1px solid var(--borde);background:transparent;padding:.2rem 0;min-width:0;width:100%}
+input:focus,select:focus{outline:0;border-bottom:2px solid var(--azul)}
+input:disabled,select:disabled{color:#9ca3af}
+input[type=checkbox],input[type=radio]{width:auto;accent-color:var(--azul)}
+.check{display:inline-flex;gap:.35rem;align-items:center;margin-right:.9rem;font-size:.9rem}
+.tarjeta{border:1px solid #e5e7eb;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.14);padding:1rem;display:flex;flex-direction:column;gap:.6rem;background:#fff}
+.fila{display:flex;gap:.75rem;align-items:center}
+.entre{justify-content:space-between}
+.arriba{align-items:flex-start}
+.envuelve{flex-wrap:wrap}
+.col{display:flex;flex-direction:column;min-width:0}
+.crece{flex:1 1 0;min-width:0}
+.der{align-items:flex-end;text-align:right;flex-shrink:0}
+.xs{font-size:.75rem}.sm{font-size:.875rem}.lg{font-size:1.125rem}
+.gris{color:var(--gris)}.tenue{color:#9ca3af}.b{font-weight:700}.sb{font-weight:600}
+.verde{color:#15803d}.rojo{color:#dc2626}.naranja{color:#ea580c}.ambar{color:#b45309}.vencida{color:#b91c1c}
+.f-ambar{background:#fffbeb}.f-azul{background:#eff6ff}
+.sin_iniciar{background:#e5e7eb}.en_proceso{background:#fef9c3}.terminado{background:#dcfce7}.entregado{background:#ACD19C}.cancelado{background:#fecaca}
+.alternador{display:flex;overflow-x:auto;max-width:100%}
+.alternador button{border-radius:0;background:#fff;color:#111827;border-color:var(--borde);margin-left:-1px;flex-shrink:0}
+.alternador button.activo{background:var(--azul);border-color:var(--azul);color:#fff}
+.lista-alertas{max-height:11rem;overflow-y:auto;display:flex;flex-direction:column;gap:.3rem}
+section{display:flex;flex-direction:column;gap:.75rem}
+section[hidden]{display:none}
+.historial{display:flex;flex-direction:column;gap:.75rem}
+.rejilla{display:grid;grid-template-columns:auto 1fr;column-gap:1.5rem;font-size:.875rem}
+.etiqueta{border:1px solid var(--azul);color:var(--azul);border-radius:4px;padding:0 .4rem;font-size:.75rem}
+details summary{cursor:pointer;font-size:.875rem}
+#velo{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:20}
+#velo[hidden]{display:none}
+#dialogo{width:min(24rem,100%);max-height:90vh;overflow-y:auto}
+#avisos{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);display:flex;flex-direction:column;gap:.4rem;z-index:30;width:min(28rem,92vw)}
+.toast{background:#323232;color:#fff;border-radius:4px;padding:.6rem .9rem;font-size:.875rem;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.toast.positive{background:#21ba45}.toast.warning{background:#f2c037;color:#111}
+.grafica{overflow-x:auto;position:relative}
+.grafica svg{display:block;min-width:100%}
+.leyenda{display:flex;gap:1rem;justify-content:center;font-size:.8rem}
+.leyenda i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.3rem;vertical-align:-1px}
+</style>
+
+<main>
+  <div class="aviso-demo">
+    <span><b>Demo</b> con datos de ejemplo. Lo que cambies se guarda solo en tu navegador. El tipo de cambio del dólar es de ejemplo (la app real consulta el DOF).</span>
+    <button class="contorno chico" data-act="reiniciar">Reiniciar demo</button>
+  </div>
+  <nav>
+    <button data-ir="comisiones">Comisiones</button>
+    <button data-ir="gastos" class="contorno">Gastos</button>
+    <button data-ir="gestion" class="contorno">Gestión mensual</button>
+    <button data-ir="clientes" class="contorno">Clientes</button>
+  </nav>
+
+  <section id="s-comisiones">
+    <h1>Comisiones</h1>
+    <div id="alertas"></div>
+    <form class="tarjeta" id="f-comision" autocomplete="off" novalidate></form>
+    <div class="historial" id="h-comisiones"></div>
+  </section>
+
+  <section id="s-gastos" hidden>
+    <h1>Gastos</h1>
+    <form class="tarjeta" id="f-gasto" autocomplete="off" novalidate>
+      <label class="campo">Concepto del gasto<input name="concepto"></label>
+      <label class="campo">Monto (MXN)<input name="monto" type="number" min="0" step="0.01" value="0"></label>
+      <label class="campo">Fecha del gasto<input name="fecha" type="date"></label>
+      <label class="check"><input name="fijo" type="checkbox">Gasto fijo mensual (se repite cada mes, ej. suscripción)</label>
+      <button class="ancho">Registrar gasto</button>
+    </form>
+    <div class="historial" id="h-gastos"></div>
+  </section>
+
+  <section id="s-gestion" hidden>
+    <h1>Gestión mensual</h1>
+    <div class="historial" id="h-gestion"></div>
+  </section>
+
+  <section id="s-clientes" hidden>
+    <h1>Clientes</h1>
+    <div class="tarjeta">
+      <label class="campo">Buscar cliente<input id="cl-buscar" type="search"></label>
+      <div class="fila"><span>Tipo:</span><div class="alternador" id="cl-tipos"></div></div>
+      <label class="campo" style="max-width:16rem">Ordenar por<select id="cl-orden"><option value="mayor">Recibido: de mayor a menor</option><option value="menor">Recibido: de menor a mayor</option></select></label>
+    </div>
+    <div class="historial" id="h-clientes"></div>
+  </section>
+</main>
+
+<datalist id="dl-clientes"></datalist>
+<div id="velo" hidden><div class="tarjeta" id="dialogo" role="dialog" aria-modal="true"></div></div>
+<div id="avisos" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ================= Constantes (mismas que los módulos de Python) ================= */
+const MESES=["","Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const PRODUCTOS={"Ilustración":["Sketch","Flat color","Semi full","Full color"],"Cómic":["Sketch","Semi full"]};
+const UNIDAD={"Ilustración":["unidad","unidades"],"Cómic":["página","páginas"]};
+const TIPOS_EXTRA={fijo:"Monto fijo",porcentaje:"% del precio de cada unidad"};
+const MONEDAS=["MXN","USD"], SIMBOLO={MXN:"$",USD:"US$"};
+const CRITERIOS={registro:"Fecha de creación",limite:"Fecha límite",pago:"Fecha de pago"};
+const METODO_PAGO=["Payoneer","PayPal","Buy Me a Coffee","Otro"];
+const ESTADOS={sin_iniciar:"Sin iniciar",en_proceso:"En proceso",terminado:"Terminado",entregado:"Entregado",cancelado:"Cancelado"};
+const PLATAFORMAS=["Telegram","Correo","Discord","WhatsApp","Número de teléfono","X","Otro"];
+const TIPOS_CLIENTE=["Todos","Ilustración","Cómic","Ambos","Sin comisiones"];
+const TC_EJEMPLO="18.579800", CLAVE="demo-comisiones-v1";
+
+/* ================= Utilidades ================= */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dos=n=>String(n).padStart(2,"0");
+const iso=d=>`${d.getFullYear()}-${dos(d.getMonth()+1)}-${dos(d.getDate())}`;
+const hoy=()=>iso(new Date());
+const mesHoy=()=>hoy().slice(0,7);
+const masDias=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const titulo=m=>{const [a,n]=m.split("-");return `${MESES[+n]} ${a}`};
+const suma=(xs,f=x=>x)=>xs.reduce((t,x)=>t+f(x),0);
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const limpio=t=>String(t??"").trim().replace(/\s+/g," ");
+const claveDe=n=>limpio(n).toLowerCase();
+class Invalido extends Error{}
+const falla=m=>{throw new Invalido(m)};
+
+function dinero(c,moneda="MXN"){
+  const a=Math.abs(c);
+  return `${c<0?"-":""}${SIMBOLO[moneda]}${Math.floor(a/100).toLocaleString("en-US")}.${dos(a%100)}`;
+}
+const montos=o=>Object.entries(o).map(([m,v])=>dinero(v,m)).join(" + ")||dinero(0);
+function aCentavos(v,palabra="precio"){
+  const t=String(v??"").trim()||"0", n=Number(t);
+  if(!Number.isFinite(n)) falla(`${palabra[0].toUpperCase()+palabra.slice(1)} inválido: ${t}`);
+  const c=n*100;
+  if(Math.abs(c-Math.round(c))>1e-6) falla(`El ${palabra} no puede tener más de 2 decimales`);
+  return Math.round(c);
+}
+function aMinutos(t){
+  t=(t||"").trim(); if(!t) return null;
+  const m=t.match(/^(\d+):(\d{2})$/); if(!m) falla("El tiempo debe tener el formato HH:MM (ej. 03:30)");
+  if(+m[2]>59) falla("Los minutos del tiempo van de 00 a 59");
+  if(!+m[1]&&!+m[2]) falla("El tiempo debe ser mayor a 00:00");
+  return +m[1]*60 + +m[2];
+}
+const formatoTiempo=m=>m==null?"":`${dos(Math.floor(m/60))}:${dos(m%60)}`;
+function aPesos(centavosUsd,tc){
+  const t=String(tc??"").trim();
+  if(!/^\d+(\.\d{1,6})?$/.test(t)||!(Number(t)>0)) falla("Escribe un tipo de cambio válido (hasta 6 decimales)");
+  const [e,d=""]=t.split(".");
+  const micro=BigInt(e)*1000000n+BigInt(d.padEnd(6,"0"));
+  return Number((BigInt(centavosUsd)*micro+500000n)/1000000n);
+}
+
+/* ================= Estado ================= */
+let S;
+function nuevoFolio(lista,momento){
+  const base=iso(momento).replaceAll("-","")+"-"+dos(momento.getHours())+dos(momento.getMinutes())+dos(momento.getSeconds());
+  const usados=new Set(lista.map(x=>x.folio));
+  let f=base,n=1; while(usados.has(f)) f=`${base}-${++n}`;
+  return f;
+}
+const ahoraISO=d=>`${iso(d)}T${dos(d.getHours())}:${dos(d.getMinutes())}:${dos(d.getSeconds())}`;
+function guardar(){try{localStorage.setItem(CLAVE,JSON.stringify(S))}catch(e){}}
+function cargar(){
+  try{const t=localStorage.getItem(CLAVE); if(t){S=JSON.parse(t); if(S&&S.comisiones&&S.config) return}}catch(e){}
+  sembrar();
+}
+
+/* ---------- Datos de ejemplo (datos_prueba.py + algunos registros recientes) ---------- */
+function sembrar(){
+  S={comisiones:[],gastos:[],fijos:[],contactos:{},config:{criterio:"registro",pestanas:{por_cobrar:true,completadas:false,pendientes:false},tasa:16,meta:600000,maximo:150000,dias:3}};
+  const TC={"2026-10-26":["2026-10-23","18.700500"],"2026-10-28":["2026-10-27","18.579800"],"2026-01-23":["2026-01-22","17.452000"],"2026-09-21":["2026-09-18","17.187200"]};
+  const I="Ilustración",C="Cómic",F=(nombre,valor,veces=1)=>({nombre,tipo:"fijo",valor,veces}),P=(nombre,valor)=>({nombre,tipo:"porcentaje",valor,veces:1});
+  const casos=[
+    ["Retrato de personaje","Ivana",I,"Full color",[150000],"MXN","2026-09-02T10:00:00","2026-09-20","2026-09-18","entregado","04:30"],
+    ["Boceto de mascota","David",I,"Sketch",[40000],"MXN","2026-09-05T12:30:00",null,"2026-09-10","terminado",null],
+    ["Avatar para stream","Jovanna",I,"Flat color",[85000],"MXN","2026-10-01T09:15:00","2026-11-10",null,"en_proceso",null],
+    ["Fondo de pantalla","Axel",I,"Semi full",[110000],"MXN","2026-10-05T18:45:00",null,null,"sin_iniciar",null],
+    ["Portada de álbum","Ana Paulina",I,"Full color",[160000],"MXN","2026-08-03T11:00:00","2026-09-15","2026-10-02","entregado","12:00"],
+    ["Sketch de pareja","Angel",I,"Sketch",[35000],"MXN","2026-10-10T16:20:00","2026-11-30","2026-10-10","sin_iniciar",null],
+    ["Stickers para chat","Isaac",I,"Flat color",[95000],"MXN","2026-10-15T20:00:00","2026-10-01","2026-10-14","entregado","06:15"],
+    ["Hoja de referencia","Mia",I,"Semi full",[120000],"MXN","2026-08-20T13:10:00","2026-09-01",null,"en_proceso",null],
+    ["Ilustración navideña","Leo",I,"Full color",[200000],"MXN","2025-12-15T10:30:00","2026-01-10","2026-01-08","entregado","20:00"],
+    ["Character portrait","Jake",I,"Full color",[12000],"USD","2026-10-12T22:00:00","2026-11-20",null,"en_proceso",null],
+    ["Banner de canal","Sam",I,"Semi full",[8000],"USD","2026-10-20T15:00:00","2026-10-30","2026-10-26","terminado","35:30"],
+    ["Icono redondo","Sam",I,"Sketch",[4550],"USD","2026-10-21T08:00:00",null,"2026-10-28","entregado","00:45"],
+    ["Emotes","Kim",I,"Flat color",[6000],"USD","2026-01-20T19:00:00",null,"2026-01-23","entregado",null],
+    ["Escena de fantasía","Kim",I,"Full color",[15000],"USD","2026-09-14T09:00:00","2026-09-25","2026-09-21","entregado","08:00"],
+    ["Boceto cancelado","Ruth",I,"Sketch",[30000],"MXN","2026-09-12T10:00:00","2026-10-01",null,"cancelado",null],
+    ["Póster cancelado","Ruth",I,"Full color",[140000],"MXN","2026-09-14T11:00:00","2026-10-05","2026-09-15","cancelado","02:00"],
+    ["Boceto de villano","Jake",I,"Sketch",[25000],"MXN","2026-10-12T22:05:00","2026-11-25",null,"sin_iniciar",null],
+    ["Mini retrato","Nora",I,"Sketch",[9999],"MXN","2026-10-22T14:00:00","2026-11-01","2026-10-23","terminado","01:05"],
+    ["Chibi (1)","Nora",I,"Flat color",[50000],"MXN","2026-10-25T10:00:00",null,null,"en_proceso",null],
+    ["Chibi (2)","Nora",I,"Flat color",[50000],"MXN","2026-10-25T10:00:00",null,null,"sin_iniciar",null],
+    ["Cómic corto de 5 páginas","Bruno",C,"Semi full",[30000,30000,35000,28000,30000],"MXN","2026-10-08T12:00:00","2026-10-25","2026-10-20","entregado","40:00"],
+    ["Tira cómica","Jake",C,"Sketch",[2500,3000,2500],"USD","2026-10-18T17:30:00","2026-11-15",null,"en_proceso",null],
+    ["Par de ilustraciones","Bruno",I,"Flat color",[50000,42000],"MXN","2026-09-25T09:45:00",null,"2026-09-28","terminado","05:30"],
+    ["Ilustración grupal","Lu",I,"Full color",[100000],"MXN","2026-10-27T11:00:00","2026-11-12",null,"en_proceso",null,[F("Personaje extra",30000,2),P("Secundario 1",10)]],
+    ["Capítulo piloto","Jake",C,"Semi full",[4000,4000,4500,5000],"USD","2026-10-28T15:00:00","2026-11-28",null,"sin_iniciar",null,[F("Elemento narrativo",1000),P("Secundario 1 nivel 2",30)]],
+    ["Boceto con versión alternativa","Lu",I,"Sketch",[40000],"MXN","2026-10-26T10:00:00",null,"2026-10-27","entregado","03:00",[F("Versión alternativa nivel 2",15000,2)]],
+    ["Retrato rápido","Nora",I,"Sketch",[9999],"MXN","2026-10-29T09:00:00",null,null,"sin_iniciar",null,[P("Secundario 1",10)]]
+  ];
+  // Registros recientes, relativos a hoy, para que el demo muestre alertas y movimiento
+  const rec=(nombre,cliente,prod,vari,precios,alta,limite,pago,estado)=>[nombre,cliente,prod,vari,precios,"MXN",masDias(alta)+"T12:00:00",limite==null?null:masDias(limite),pago==null?null:masDias(pago),estado,null];
+  casos.push(
+    rec("Portada de fanzine","Lu",I,"Full color",[180000],-25,-12,-14,"entregado"),
+    rec("Cómic de aniversario","Bruno",C,"Semi full",[32000,32000,32000,32000],-18,-3,-6,"entregado"),
+    rec("Retrato familiar","Nora",I,"Semi full",[135000],-9,1,-2,"en_proceso"),
+    rec("Diseño de mascota","David",I,"Flat color",[90000],-4,0,null,"en_proceso"),
+    rec("Tarjetas ilustradas","Ivana",I,"Sketch",[30000,30000,30000],-2,3,null,"sin_iniciar"));
+  const metodos=["PayPal","Payoneer","Buy Me a Coffee","PayPal","Otro"];
+  let pagadas=0;
+  for(const [nombre,cliente,producto,variante,precios,moneda,registro,limite,pago,estado,tiempo,extras=[]] of casos){
+    const precio=total(precios,extras), c={folio:nuevoFolio(S.comisiones,new Date(registro)),registro,nombre,cliente,producto,variante,moneda,precios,extras,precio,
+      fecha_limite:limite,fecha_pago:pago,tipo_cambio:null,fecha_tipo_cambio:null,precio_mxn:null,estado,tiempo:aMinutos(tiempo),metodo_pago:null};
+    if(pago){
+      c.metodo_pago=metodos[pagadas++%metodos.length];
+      if(moneda==="USD"){[c.fecha_tipo_cambio,c.tipo_cambio]=TC[pago];c.precio_mxn=aPesos(precio,c.tipo_cambio)} else c.precio_mxn=precio;
+    }
+    S.comisiones.push(c);
+  }
+  for(const [n,p,v] of [["Lu","Discord","lu_dibuja"],["Nora","Correo","nora@ejemplo.com"],["Bruno","Telegram","@bruno_ejemplo"],["Jake","X","@jake_example"]])
+    S.contactos[claveDe(n)]={clave:claveDe(n),nombre:n,plataforma:p,contacto:v};
+  for(const [concepto,monto,dia,mes_inicio] of [["Spotify",7900,5,"2026-08"],["Crunchyroll",15000,12,"2026-09"],["Alimento para gato",50000,1,"2026-08"]])
+    nuevaPlantilla(concepto,monto,dia,mes_inicio);
+  for(const [concepto,monto,fecha] of [["Plumillas para tableta",32000,"2026-10-18"],["Paquete de pinceles",24900,"2026-11-08"],["Impresión de muestras",18000,masDias(-3)]])
+    nuevoGasto({concepto,monto,fecha});
+  aplicarFijos();
+  S.comisiones.filter(c=>c.fecha_pago&&c.fecha_pago.startsWith("2026-10")).slice(0,3).forEach(c=>registrarImpuesto(c.folio));
+  guardar();
+}
+
+/* ================= Módulo Ganancias ================= */
+const montoExtra=(e,p)=>(e.tipo==="porcentaje"?Math.round(p*e.valor/100):e.valor)*e.veces;
+function total(precios,extras=[]){return suma(precios,p=>p+suma(extras,e=>montoExtra(e,p)))}
+const pagada=c=>c.fecha_pago!=null;
+const porCobrar=c=>!pagada(c)&&c.estado!=="cancelado";
+const completada=c=>c.estado==="terminado"||c.estado==="entregado";
+const porHacer=c=>c.estado==="sin_iniciar"||c.estado==="en_proceso";
+const mesDe=(c,cr)=>{const f={registro:c.registro,limite:c.fecha_limite,pago:c.fecha_pago}[cr];return f?f.slice(0,7):null};
+const mesPago=c=>pagada(c)?c.fecha_pago.slice(0,7):null;
+const montoMxn=c=>!pagada(c)?null:(c.precio_mxn==null&&c.moneda==="MXN"?c.precio:c.precio_mxn);
+const totalMxn=cs=>suma(cs.filter(pagada),montoMxn);
+const porMoneda=cs=>cs.reduce((t,c)=>(t[c.moneda]=(t[c.moneda]||0)+c.precio,t),{});
+const buscar=f=>S.comisiones.find(c=>c.folio===f)||falla(`No existe la comisión con folio ${f}`);
+const mesesComisiones=()=>[...new Set(S.comisiones.map(c=>mesDe(c,S.config.criterio)).filter(Boolean))].sort().reverse();
+
+function validarDatos(nombre,cliente,producto,variante,moneda,precios){
+  nombre=(nombre||"").trim(); cliente=(cliente||"").trim();
+  if(!nombre) falla("Falta el nombre de la comisión");
+  if(!cliente) falla("Falta el nombre del cliente");
+  if(!PRODUCTOS[producto]?.includes(variante)) falla(`${producto} no tiene la variante ${variante}`);
+  const u=UNIDAD[producto][0];
+  if(!precios.length) falla(`Debe haber al menos una ${u} con su precio`);
+  precios.forEach((p,i)=>{if(!(Number.isInteger(p)&&p>0)) falla(`El precio de la ${u} ${i+1} debe ser mayor a 0`)});
+  return [nombre,cliente];
+}
+function validarFechaPago(f){if(f&&f>hoy()) falla("La fecha de pago no puede ser posterior a hoy");return f||null}
+function datosDePago(precio,moneda,fecha,metodo,tc){
+  if(!METODO_PAGO.includes(metodo)) falla("Elige el método de pago");
+  if(moneda==="MXN") return {fecha_pago:fecha,metodo_pago:metodo,tipo_cambio:null,fecha_tipo_cambio:null,precio_mxn:precio};
+  const mxn=aPesos(precio,tc);
+  return {fecha_pago:fecha,metodo_pago:metodo,tipo_cambio:String(tc).trim(),fecha_tipo_cambio:null,precio_mxn:mxn};
+}
+function nuevoExtra(nombre,tipo,valor,veces){
+  nombre=(nombre||"").trim();
+  if(!nombre) falla("Falta el nombre del costo extra");
+  if(!(Number.isInteger(valor)&&valor>0)) falla(tipo==="porcentaje"?"El porcentaje del extra debe ser un entero mayor a 0":"El monto del extra debe ser mayor a 0");
+  if(!(Number.isInteger(veces)&&veces>=1)) falla("Las veces que se aplica el extra deben ser un entero mayor a 0");
+  return {nombre,tipo,valor,veces};
+}
+function cambiarExtras(folio,cambiar){
+  const c=buscar(folio);
+  if(pagada(c)) falla("La comisión ya está pagada; quita el pago para cambiar sus extras");
+  cambiar(c.extras); c.precio=total(c.precios,c.extras);
+}
+const SIN_PAGO={fecha_pago:null,metodo_pago:null,tipo_cambio:null,fecha_tipo_cambio:null,precio_mxn:null};
+
+/* ================= Módulo Gastos ================= */
+function nuevoGasto(datos){
+  const m=new Date();
+  const g=Object.assign({folio:nuevoFolio(S.gastos,m),registro:ahoraISO(m),fijo:false,folio_fijo:null,folio_comision:null},datos);
+  S.gastos.push(g); return g;
+}
+function validarGasto(concepto,monto,fecha){
+  concepto=(concepto||"").trim();
+  if(!concepto) falla("Falta el concepto del gasto");
+  if(!(Number.isInteger(monto)&&monto>0)) falla("El monto del gasto debe ser mayor a 0");
+  if(!fecha) falla("Falta la fecha del gasto");
+  return concepto;
+}
+function validarFijo(concepto,monto,dia){
+  concepto=(concepto||"").trim();
+  if(!concepto) falla("Falta el concepto del gasto fijo");
+  if(!(Number.isInteger(monto)&&monto>0)) falla("El monto del gasto fijo debe ser mayor a 0");
+  if(!(Number.isInteger(dia)&&dia>=1&&dia<=31)) falla("El día del mes debe estar entre 1 y 31");
+  return concepto;
+}
+function fechaEnMes(mes,dia){const [a,m]=mes.split("-").map(Number);return `${mes}-${dos(Math.min(dia,new Date(a,m,0).getDate()))}`}
+function nuevaPlantilla(concepto,monto,dia,mes_inicio){
+  const m=new Date(), f={folio:nuevoFolio(S.fijos,m),registro:ahoraISO(m),concepto,monto,dia,mes_inicio,activo:true,meses_generados:[]};
+  S.fijos.push(f); return f;
+}
+function aplicarFijos(){
+  const tope=mesHoy();
+  for(const f of S.fijos){
+    if(!f.activo) continue;
+    let [a,m]=f.mes_inicio.split("-").map(Number);
+    for(let mes=f.mes_inicio; mes<=tope; m===12?(a++,m=1):m++, mes=`${a}-${dos(m)}`){
+      if(f.meses_generados.includes(mes)) continue;
+      nuevoGasto({concepto:f.concepto,monto:f.monto,fecha:fechaEnMes(mes,f.dia),fijo:true,folio_fijo:f.folio});
+      f.meses_generados.push(mes);
+    }
+  }
+}
+function todosGastos(){return [...S.gastos].sort((a,b)=>cmp(b.fecha+"|"+b.registro,a.fecha+"|"+a.registro))}
+const gastosDelMes=m=>todosGastos().filter(g=>g.fecha.slice(0,7)===m);
+const gastoDelMes=m=>suma(gastosDelMes(m),g=>g.monto);
+const impuesto=(monto,tasa=S.config.tasa)=>!monto||monto<=0?0:Math.floor((monto*Math.round(tasa*100)+5000)/10000);
+const impuestoRegistrado=f=>S.gastos.find(g=>g.folio_comision===f)||null;
+const quitarImpuesto=f=>{S.gastos=S.gastos.filter(g=>g.folio_comision!==f)};
+function registrarImpuesto(folio){
+  const c=buscar(folio); if(!pagada(c)) falla("La comisión aún no está pagada");
+  const monto=impuesto(montoMxn(c)), concepto=`Impuesto (${S.config.tasa}%) comisión #${c.folio} - ${c.nombre}`;
+  const g=impuestoRegistrado(folio);
+  if(g) return Object.assign(g,{concepto,monto,fecha:c.fecha_pago});
+  return nuevoGasto({concepto,monto,fecha:c.fecha_pago,folio_comision:folio});
+}
+const cargosDeFijo=f=>S.gastos.filter(g=>g.folio_fijo===f);
+
+/* ================= Módulo Gestión mensual ================= */
+const cobradasEn=m=>S.comisiones.filter(c=>mesPago(c)===m);
+const gananciaDelMes=m=>totalMxn(cobradasEn(m));
+const balanceDelMes=m=>gananciaDelMes(m)-gastoDelMes(m);
+const mesesGestion=()=>[...new Set([...S.comisiones.map(mesPago).filter(Boolean),...S.gastos.map(g=>g.fecha.slice(0,7))])].sort().reverse();
+function mesAnterior(m){let [a,n]=m.split("-").map(Number);if(--n<1){n=12;a--}return `${a}-${dos(n)}`}
+function desglose(m){
+  const gs=gastosDelMes(m), t=l=>suma(l,g=>g.monto);
+  const fijos=t(gs.filter(g=>g.fijo)), personales=t(gs.filter(g=>!g.fijo&&g.folio_comision==null)), impuestos=t(gs.filter(g=>g.folio_comision!=null));
+  const tot=fijos+personales+impuestos, pct=p=>tot>0?Math.round(p/tot*1000)/10:0;
+  return {fijos,personales,impuestos,total:tot,pf:pct(fijos),pp:pct(personales),pi:pct(impuestos)};
+}
+
+/* ================= Alertas, clientes y estadísticas ================= */
+const diasRestantes=c=>Math.round((Date.parse(c.fecha_limite)-Date.parse(hoy()))/864e5);
+const proximas=()=>S.comisiones.filter(c=>c.fecha_limite&&c.estado!=="entregado"&&c.estado!=="cancelado").map(c=>[c,diasRestantes(c)])
+  .filter(([,d])=>d<=S.config.dias).sort((a,b)=>a[1]-b[1]||cmp(a[0].folio,b[0].folio));
+const nivel=d=>d<0?"vencida":d===0?"naranja":"ambar";
+const textoAlerta=d=>d<-1?`Vencida hace ${-d} días`:d===-1?"Vencida ayer":d===0?"Vence hoy":d===1?"Vence mañana":`Vence en ${d} días`;
+
+function validarContacto(plataforma,contacto){
+  contacto=limpio(contacto);
+  if(!plataforma&&!contacto) return [null,null];
+  if(!PLATAFORMAS.includes(plataforma)) falla("Elige la plataforma del contacto");
+  if(!contacto) falla(`Falta el contacto de ${plataforma}`);
+  if(plataforma==="Correo"&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contacto)) falla("El correo no es válido (ej. nombre@correo.com)");
+  if(plataforma==="WhatsApp"||plataforma==="Número de teléfono"){
+    const n=contacto.replace(/\D/g,"").length;
+    if(!/^\+?[\d\s\-()]+$/.test(contacto)||n<7||n>15) falla("El número debe tener entre 7 y 15 dígitos (ej. +52 662 123 4567)");
+  }
+  return [plataforma,contacto];
+}
+function guardarContacto(nombre,plataforma,contacto){
+  nombre=limpio(nombre); if(!nombre) falla("Falta el nombre del cliente");
+  [plataforma,contacto]=validarContacto(plataforma,contacto);
+  S.contactos[claveDe(nombre)]={clave:claveDe(nombre),nombre,plataforma,contacto};
+}
+const conContacto=c=>c&&c.plataforma&&c.contacto;
+const textoContacto=n=>{const c=S.contactos[claveDe(n)];return conContacto(c)?`${c.plataforma}: ${c.contacto}`:"Sin contacto"};
+function nombresClientes(){
+  const v=new Map();
+  for(const n of [...S.comisiones.map(c=>c.cliente),...Object.values(S.contactos).map(c=>c.nombre)]) if(!v.has(claveDe(n))) v.set(claveDe(n),n);
+  return [...v.values()].sort((a,b)=>cmp(a.toLowerCase(),b.toLowerCase()));
+}
+function directorio(tipo="Todos",orden="mayor",texto=""){
+  const grupos=new Map(), vistos=new Map();
+  for(const c of S.comisiones){const k=claveDe(c.cliente);if(!grupos.has(k)){grupos.set(k,[]);vistos.set(k,c.cliente)}grupos.get(k).push(c)}
+  const claves=new Set([...grupos.keys(),...Object.keys(S.contactos)]), buscado=claveDe(texto);
+  const fichas=[...claves].map(k=>{
+    const g=S.contactos[k], cs=grupos.get(k)||[], pags=cs.filter(pagada);
+    let prods=new Set(cs.filter(c=>c.estado!=="cancelado").map(c=>c.producto)); if(!prods.size) prods=new Set(cs.map(c=>c.producto));
+    const recibido=totalMxn(pags), imp=suma(pags,c=>impuesto(montoMxn(c)));
+    return {nombre:g?g.nombre:vistos.get(k),contacto:conContacto(g)?`${g.plataforma}: ${g.contacto}`:"Sin contacto",usuario:conContacto(g)?g.contacto:"",
+      comisiones:[...cs].sort((a,b)=>cmp(b.folio,a.folio)),tipo:!prods.size?"Sin comisiones":prods.size===1?[...prods][0]:"Ambos",
+      metodos:[...new Set(pags.map(c=>c.metodo_pago).filter(Boolean))].sort(),monedas:MONEDAS.filter(m=>cs.some(c=>c.moneda===m)),
+      pagado:porMoneda(pags),recibido,impuestos:imp,neto:recibido-imp,debe:porMoneda(cs.filter(porCobrar))};
+  });
+  const s=orden==="mayor"?-1:1;
+  return fichas.filter(f=>(tipo==="Todos"||f.tipo===tipo)&&(!buscado||claveDe(f.nombre).includes(buscado)||claveDe(f.usuario).includes(buscado)))
+    .sort((a,b)=>s*(a.recibido-b.recibido)||cmp(a.nombre.toLowerCase(),b.nombre.toLowerCase()));
+}
+function ranking(cs,clave){
+  const n=new Map(); cs.forEach(c=>n.set(clave(c),(n.get(clave(c))||0)+1));
+  return [...n].sort((a,b)=>b[1]-a[1]||cmp(a[0].toLowerCase(),b[0].toLowerCase())).map(([k,v])=>[1+[...n.values()].filter(x=>x>v).length,k,v]);
+}
+function masVendidos(prefijo){
+  const v=S.comisiones.filter(c=>c.estado!=="cancelado"&&c.registro.startsWith(prefijo));
+  return {variantes:ranking(v,c=>`${c.producto} · ${c.variante}`),productos:ranking(v,c=>c.producto)};
+}
+
+/* ================= Interfaz ================= */
+let seccion="comisiones", mesVisible=null, mesGastos=null, mesGestion=null, tipoCliente="Todos";
+
+function avisar(texto,tipo=""){
+  const d=document.createElement("div"); d.className="toast "+tipo; d.textContent=texto;
+  $("#avisos").append(d); setTimeout(()=>d.remove(),3500);
+}
+function intentar(f){
+  const antes=JSON.stringify(S);
+  try{f();guardar();return true}
+  catch(e){S=JSON.parse(antes);if(!(e instanceof Invalido)) console.error(e);avisar(e instanceof Invalido?e.message:"No se pudo completar la acción","warning");return false}
+}
+const opciones=(obj,valor,vacio)=>(vacio!=null?`<option value="">${vacio}</option>`:"")+
+  (Array.isArray(obj)?obj.map(x=>[x,x]):Object.entries(obj)).map(([k,v])=>`<option value="${esc(k)}"${k===valor?" selected":""}>${esc(v)}</option>`).join("");
+const alternador=(ops,valor,act)=>`<div class="alternador">${ops.map(([k,v])=>`<button type="button" class="${k===valor?"activo":""}" data-act="${act}" data-v="${esc(k)}">${esc(v)}</button>`).join("")}</div>`;
+const campo=(etq,nombre,valor="",extra="")=>`<label class="campo">${etq}<input name="${nombre}" value="${esc(valor)}" ${extra}></label>`;
+const lista=(etq,nombre,html,extra="")=>`<label class="campo">${etq}<select name="${nombre}" ${extra}>${html}</select></label>`;
+
+/* ---------- Formulario de comisión (registro y edición) ---------- */
+const camposContacto=(c)=>`<div class="fila">${lista("Contacto (opcional)","plataforma",opciones(PLATAFORMAS,c?.plataforma||"",""),'style="min-width:9rem"')}
+  <div class="crece">${campo("Usuario, correo o número","contacto",c?.contacto||"")}</div></div>`;
+function dibujarPrecios(form,precios,activo=true){
+  const producto=form.elements.producto.value, [s,p]=UNIDAD[producto];
+  form.querySelector(".etq-cantidad").textContent=p[0].toUpperCase()+p.slice(1);
+  form.querySelector(".precios").innerHTML=precios.map((v,i)=>`<label class="campo">Precio ${s} ${i+1}<input class="precio" type="number" min="0" step="0.01" value="${esc(v)}" ${activo?"":"disabled"}></label>`).join("");
+}
+const leerPrecios=form=>[...form.querySelectorAll(".precio")].map(i=>i.value);
+function camposComision(c){
+  const producto=c?.producto||"Ilustración";
+  return `${campo("Nombre de la comisión","nombre",c?.nombre||"")}
+  ${campo("Nombre del cliente","cliente",c?.cliente||"",'list="dl-clientes"')}
+  ${camposContacto(c?S.contactos[claveDe(c.cliente)]:null)}
+  <div class="fila"><div class="crece">${lista("Producto","producto",opciones(Object.keys(PRODUCTOS),producto))}</div>
+  <div class="crece">${lista("Variante","variante",opciones(PRODUCTOS[producto],c?.variante))}</div></div>
+  ${lista("Moneda","moneda",opciones(MONEDAS,c?.moneda||"MXN"),'style="width:6rem"')}
+  <label class="campo" style="width:7rem"><span class="etq-cantidad">Unidades</span><input name="cantidad" type="number" min="1" step="1" value="${c?c.precios.length:1}"></label>
+  <div class="precios col" style="gap:.35rem"></div>`;
+}
+function montarRegistro(){
+  const f=$("#f-comision");
+  f.innerHTML=`${camposComision()}
+  ${campo("Fecha límite (opcional)","limite","",'type="date"')}
+  ${campo("Fecha de pago (vacía si aún no paga)","pago","",'type="date"')}
+  ${lista("Método de pago (si ya pagó)","metodo",opciones(METODO_PAGO,"",""))}
+  <div class="solo-usd" hidden>${campo("Tipo de cambio de ejemplo (la app real lo consulta en el DOF)","tc",TC_EJEMPLO)}</div>
+  ${campo("Tiempo que tomó (HH:MM, opcional)","tiempo")}
+  <button class="ancho">Registrar</button>`;
+  dibujarPrecios(f,["0"]);
+}
+function eventosFormulario(e){
+  const t=e.target, f=t.closest("form"); if(!f) return;
+  if(f.elements.producto&&t.name==="producto"){
+    f.elements.variante.innerHTML=opciones(PRODUCTOS[t.value]);
+    dibujarPrecios(f,leerPrecios(f),!f.elements.cantidad.disabled);
+  }
+  if(t.name==="cantidad"){
+    const n=parseInt(t.value,10), v=leerPrecios(f);
+    if(n>=1&&n<=100&&n!==v.length) dibujarPrecios(f,v.slice(0,n).concat(Array(Math.max(0,n-v.length)).fill(v.at(-1))));
+  }
+  if(t.name==="cliente"&&f.elements.plataforma){
+    const g=S.contactos[claveDe(t.value)];
+    if(conContacto(g)){f.elements.plataforma.value=g.plataforma;f.elements.contacto.value=g.contacto;f.dataset.auto=g.plataforma+"|"+g.contacto}
+    else if(f.id==="f-comision"&&f.dataset.auto===f.elements.plataforma.value+"|"+f.elements.contacto.value){f.elements.plataforma.value="";f.elements.contacto.value="";f.dataset.auto=""}
+  }
+  const usd=f.querySelector(".solo-usd");
+  if(usd&&f.elements.moneda) usd.hidden=!(f.elements.moneda.value==="USD"&&f.elements.pago?.value);
+}
+function enviarComision(f){
+  const v=n=>f.elements[n].value;
+  let nueva;
+  const ok=intentar(()=>{
+    const precios=leerPrecios(f).map(x=>aCentavos(x));
+    validarContacto(v("plataforma"),v("contacto"));
+    const [nombre,cliente]=validarDatos(v("nombre"),v("cliente"),v("producto"),v("variante"),v("moneda"),precios);
+    const precio=total(precios), fp=validarFechaPago(v("pago")), tiempo=aMinutos(v("tiempo"));
+    const pago=fp?datosDePago(precio,v("moneda"),fp,v("metodo"),v("tc")):SIN_PAGO;
+    const m=new Date();
+    nueva={folio:nuevoFolio(S.comisiones,m),registro:ahoraISO(m),nombre,cliente,producto:v("producto"),variante:v("variante"),moneda:v("moneda"),precios,extras:[],precio,
+      fecha_limite:v("limite")||null,estado:"sin_iniciar",tiempo,...pago};
+    S.comisiones.push(nueva);
+    guardarContacto(cliente,v("plataforma"),v("contacto"));
+  });
+  if(!ok) return;
+  mesVisible=mesDe(nueva,S.config.criterio)||"sin_fecha";
+  montarRegistro();
+  avisar(`Comisión registrada con folio ${nueva.folio}`,"positive");
+  dibujar();
+}
+
+/* ---------- Sección Comisiones ---------- */
+function describirExtra(e,c){
+  const s=UNIDAD[c.producto][0];
+  const valor=e.tipo==="porcentaje"?`${e.valor} % del precio de cada ${s}`:`${dinero(e.valor,c.moneda)} por ${s}`;
+  return `+ ${e.nombre}: ${valor}${e.veces>1?` × ${e.veces}`:""} = ${dinero(suma(c.precios,p=>montoExtra(e,p)),c.moneda)}`;
+}
+function dibujarAlertas(){
+  const a=proximas();
+  $("#alertas").innerHTML=`<div class="tarjeta ${a.length?"f-ambar":""}">
+    <div class="fila entre envuelve"><span class="${a.length?"b":"sm gris"}">${a.length?"⚠ Fechas límite próximas":"Sin fechas límite próximas"}</span>
+    <div class="fila"><label class="campo" style="width:9rem">Días de anticipación<input id="dias" type="number" min="0" max="365" value="${S.config.dias}"></label><button class="chico" data-act="dias">Aplicar</button></div></div>
+    ${a.length?`<div class="lista-alertas">${a.map(([c,d])=>`<div class="fila envuelve ${nivel(d)}" style="gap:.5rem"><span class="sb">${textoAlerta(d)}</span><span class="xs tenue">#${c.folio}</span><span class="sm">${esc(c.nombre)} (${esc(c.cliente)})</span><span class="sm gris">· ${ESTADOS[c.estado]}</span></div>`).join("")}</div>`:""}
+  </div>`;
+}
+function tarjetaComision(c,alerta){
+  const d=alerta.get(c.folio), n=c.precios.length, [s,p]=UNIDAD[c.producto], F=`data-f="${c.folio}"`;
+  let detalle="";
+  if(n>1||c.extras.length){
+    detalle=`${n} ${n>1?p:s}: ${c.precios.map(x=>dinero(x,c.moneda)).join(" + ")}`;
+    if(c.extras.length) detalle+=` + ${dinero(c.precio-suma(c.precios),c.moneda)} extras`;
+  }
+  const imp=pagada(c)?impuesto(montoMxn(c)):0;
+  return `<div class="tarjeta ${c.estado}">
+  <div class="fila entre arriba envuelve">
+    <div class="col crece" style="min-width:9rem">
+      <span class="xs tenue">#${c.folio}</span><span class="b">${esc(c.nombre)}</span><span class="sm gris">${esc(c.cliente)}</span>
+      <span class="xs tenue">${esc(textoContacto(c.cliente))}</span><span class="sm">${c.producto} · ${c.variante}</span>
+      <select class="estado" aria-label="Estado" ${F}>${opciones(ESTADOS,c.estado)}</select>
+    </div>
+    <div class="col sm gris">
+      ${c.fecha_limite?`<span>Fecha límite: ${c.fecha_limite}</span>`:""}
+      ${d!==undefined?`<span class="sb ${nivel(d)}">⚠ ${textoAlerta(d)}</span>`:""}
+      ${pagada(c)?`<span>Fecha de pago: ${c.fecha_pago}</span><span>Método: ${c.metodo_pago||"Sin especificar"}</span>`:"<span>Sin pagar</span>"}
+      <label class="campo" style="width:8rem">Tiempo (HH:MM)<input class="tiempo" ${F} value="${formatoTiempo(c.tiempo)}"></label>
+    </div>
+    <div class="col der" style="margin-left:auto;max-width:16rem">
+      <span class="lg">${dinero(c.precio,c.moneda)}</span>
+      ${detalle?`<span class="xs gris">${detalle}</span>`:""}
+      ${pagada(c)&&c.moneda!=="MXN"?`<span class="sm">= ${dinero(montoMxn(c))} MXN</span><span class="xs tenue">TC ${esc(c.tipo_cambio)} (${c.fecha_tipo_cambio?"DOF "+c.fecha_tipo_cambio:"de ejemplo"})</span>`:""}
+      ${pagada(c)?`<span class="xs gris">Impuesto (${S.config.tasa}%): ${dinero(imp)} · Neto: ${dinero(montoMxn(c)-imp)}</span><button class="plano chico" data-act="quitar-pago" ${F}>Quitar pago</button>`
+        :`<button class="chico" data-act="pagar" ${F}>Marcar pagada</button>`}
+    </div>
+  </div>
+  ${c.extras.map((e,i)=>`<div class="fila envuelve"><span class="sm">${esc(describirExtra(e,c))}</span>${pagada(c)?"":`<button class="plano chico" data-act="extra" ${F} data-i="${i}">Editar</button><button class="plano chico" data-act="quitar-extra" ${F} data-i="${i}">Quitar</button>`}</div>`).join("")}
+  <div class="fila" style="gap:.25rem">${pagada(c)?"":`<button class="plano chico" data-act="extra" ${F}>Agregar extra</button>`}
+    <button class="plano chico" data-act="editar" ${F}>Editar</button><button class="plano chico neg" data-act="eliminar" ${F}>Eliminar</button></div>
+  </div>`;
+}
+function dibujarComisiones(){
+  dibujarAlertas();
+  const cr=S.config.criterio, P=S.config.pestanas, ops=[], todas=S.comisiones;
+  if(todas.some(c=>mesDe(c,cr)===null)) ops.push(["sin_fecha",`Sin ${CRITERIOS[cr].toLowerCase()}`]);
+  if(P.por_cobrar) ops.push(["por_cobrar","Por cobrar"]);
+  if(P.completadas) ops.push(["completadas","Completadas"]);
+  if(P.pendientes) ops.push(["pendientes","Pendientes"]);
+  const meses=mesesComisiones(); meses.forEach(m=>ops.push([m,titulo(m)]));
+  if(!ops.some(([k])=>k===mesVisible)) mesVisible=meses[0]||ops[0]?.[0]||null;
+  let cs=[], deudas="";
+  if(mesVisible==="completadas") cs=todas.filter(completada);
+  else if(mesVisible==="pendientes") cs=todas.filter(porHacer);
+  else if(mesVisible==="sin_fecha") cs=todas.filter(c=>mesDe(c,cr)===null);
+  else if(mesVisible==="por_cobrar"){
+    cs=todas.filter(porCobrar);
+    const por=new Map();
+    cs.forEach(c=>{if(!por.has(c.cliente)) por.set(c.cliente,[]);por.get(c.cliente).push(c)});
+    if(por.size) deudas=`<div class="tarjeta f-ambar"><span class="b">Clientes que te deben</span>${[...por].sort((a,b)=>cmp(a[0].toLowerCase(),b[0].toLowerCase())).map(([n,l])=>
+      `<div class="fila entre"><div class="col"><span>${esc(n)}</span><span class="xs gris">${esc(textoContacto(n))}</span></div><span>${montos(porMoneda(l))}</span></div>`).join("")}</div>`;
+  } else cs=todas.filter(c=>mesDe(c,cr)===mesVisible);
+  const alerta=new Map(proximas().map(([c,d])=>[c.folio,d]));
+  const pend=cs.filter(porCobrar);
+  $("#h-comisiones").innerHTML=`
+    <p>Pendientes por hacer: ${todas.filter(porHacer).length} &nbsp;&nbsp;&nbsp; Pendientes por cobrar: ${todas.filter(porCobrar).length}</p>
+    <div><p>Agrupar por:</p>${Object.entries(CRITERIOS).map(([k,v])=>`<label class="check"><input type="radio" name="criterio" class="criterio" value="${k}" ${k===cr?"checked":""}>${v}</label>`).join("")}</div>
+    <div>${[["por_cobrar","Por cobrar"],["completadas","Completadas"],["pendientes","Pendientes"]].map(([k,v])=>`<label class="check"><input type="checkbox" class="pestana" value="${k}" ${P[k]?"checked":""}>Mostrar comisiones ${v}</label>`).join("")}</div>
+    ${ops.length?alternador(ops,mesVisible,"mes"):""}
+    ${mesVisible===null?'<p class="gris">No hay comisiones registradas</p>':""}
+    ${deudas}${cs.map(c=>tarjetaComision(c,alerta)).join("")}
+    <p class="gris">Total: ${cs.length} comisiones${pend.length?`, por cobrar ${montos(porMoneda(pend))}`:""}</p>`;
+}
+
+/* ---------- Sección Gastos ---------- */
+function dibujarGastos(){
+  const fijos=S.fijos.filter(f=>f.activo).sort((a,b)=>cmp(a.concepto.toLowerCase(),b.concepto.toLowerCase()));
+  const meses=mesesGestion();
+  let h=`<p>Gastos registrados: ${S.gastos.length} &nbsp;&nbsp;&nbsp; Egresos acumulados: ${dinero(suma(S.gastos,g=>g.monto))} MXN</p>`;
+  if(fijos.length) h+=`<div class="tarjeta f-azul"><span class="b">Gastos fijos mensuales activos</span>${fijos.map(f=>`<div class="fila entre envuelve">
+    <span>${esc(f.concepto)} (día ${f.dia} de cada mes, desde ${titulo(f.mes_inicio)})</span><div class="fila" style="gap:.35rem"><span>${dinero(f.monto)}</span>
+    <button class="plano chico" data-act="editar-fijo" data-f="${f.folio}">Editar</button><button class="plano chico neg" data-act="parar-fijo" data-f="${f.folio}">Dejar de repetir</button><button class="plano chico neg" data-act="eliminar-fijo" data-f="${f.folio}">Eliminar</button></div></div>`).join("")}</div>`;
+  if(!meses.length){$("#h-gastos").innerHTML=h+'<p class="gris">No hay gastos ni pagos registrados</p>';return}
+  if(!meses.includes(mesGastos)) mesGastos=meses[0];
+  h+=alternador(meses.map(m=>[m,titulo(m)]),mesGastos,"mes-gasto");
+  const cob=cobradasEn(mesGastos).sort((a,b)=>cmp(b.fecha_pago+b.folio,a.fecha_pago+a.folio));
+  const bruto=suma(cob,montoMxn), imp=suma(cob,c=>impuesto(montoMxn(c)));
+  h+=`<div class="tarjeta f-ambar"><div class="fila entre envuelve"><span class="b">Impuestos del pago de comisiones</span>
+    <div class="fila"><label class="campo" style="width:6rem">Tasa (%)<input id="tasa" type="number" min="0.1" max="100" step="0.5" value="${S.config.tasa}"></label><button class="chico" data-act="tasa">Aplicar %</button></div></div>`;
+  if(!cob.length) h+='<span class="sm gris">No hay comisiones cobradas en este mes.</span>';
+  else h+=`<span class="sm sb">Bruto cobrado: ${dinero(bruto)} · Impuesto (${S.config.tasa}%): ${dinero(imp)} · Neto: ${dinero(bruto-imp)}</span>`+cob.map(c=>{
+    const b=montoMxn(c), i=impuesto(b), g=impuestoRegistrado(c.folio);
+    return `<div class="fila entre"><div class="col"><span class="sm sb">${esc(c.nombre)} (${esc(c.cliente)}) · Pago: ${c.fecha_pago}</span><span class="xs gris">Bruto: ${dinero(b)} | Impuesto: ${dinero(i)} | Neto: ${dinero(b-i)}</span></div>
+    ${g&&g.monto===i?`<span class="xs verde sb">Registrado (#${g.folio})</span>`:`<button class="chico" data-act="reg-impuesto" data-f="${c.folio}">${g?"Actualizar gasto":"Registrar impuesto"}</button>`}</div>`}).join("");
+  h+="</div>";
+  const gs=gastosDelMes(mesGastos);
+  h+=gs.map(g=>`<div class="tarjeta"><div class="fila entre">
+    <div class="col"><span class="xs tenue">#${g.folio}</span><span class="b">${esc(g.concepto)}</span><span class="sm gris">Fecha: ${g.fecha}${g.fijo?" · Gasto fijo mensual":g.folio_comision?" · Impuesto de comisión":""}</span></div>
+    <div class="col der"><span class="lg">${dinero(g.monto)}</span><div class="fila" style="gap:.25rem"><button class="plano chico" data-act="editar-gasto" data-f="${g.folio}">Editar</button><button class="plano chico neg" data-act="eliminar-gasto" data-f="${g.folio}">Eliminar</button></div></div></div></div>`).join("");
+  h+=`<p class="gris">Total del mes: ${gs.length} gastos, ${dinero(suma(gs,g=>g.monto))} MXN</p>`;
+  $("#h-gastos").innerHTML=h;
+}
+
+/* ---------- Sección Gestión mensual ---------- */
+function grafica(meses){
+  const datos=meses.map(m=>({m,g:gananciaDelMes(m)/100,e:gastoDelMes(m)/100,b:balanceDelMes(m)/100}));
+  const max=Math.max(0,...datos.flatMap(d=>[d.g,d.e,d.b])), min=Math.min(0,...datos.map(d=>d.b));
+  const bruto=(max-min)/4||1, mag=10**Math.floor(Math.log10(bruto)), paso=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=bruto);
+  const alto=Math.ceil(max/paso)*paso||paso, bajo=Math.floor(min/paso)*paso;
+  const izq=52, col=Math.max(52,(560-izq)/datos.length), W=izq+col*datos.length, H=260, y=v=>10+(alto-v)/(alto-bajo)*(H-48);
+  let s="";
+  for(let v=bajo;v<=alto+paso/2;v+=paso) s+=`<line x1="${izq}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?"#6b7280":"#e5e7eb"}"/><text x="${izq-6}" y="${y(v)+4}" text-anchor="end">${v.toLocaleString("en-US")}</text>`;
+  datos.forEach((d,i)=>{
+    const x=izq+col*i, a=Math.min(18,col*.34), f=v=>dinero(Math.round(v*100));
+    const barra=(v,dx,color)=>v?`<rect x="${x+col/2+dx}" y="${y(v)}" width="${a}" height="${y(0)-y(v)}" fill="${color}"/>`:"";
+    s+=`<g>${barra(d.g,-a-1,"#5470c6")}${barra(d.e,1,"#91cc75")}<rect x="${x}" y="0" width="${col}" height="${H-38}" fill="transparent"><title>${titulo(d.m)}\nGanancias: ${f(d.g)}\nGastos: ${f(d.e)}\nBalance: ${f(d.b)}</title></rect>
+      <text x="${x+col/2}" y="${H-20}" text-anchor="middle">${MESES[+d.m.slice(5)].slice(0,3)}</text><text x="${x+col/2}" y="${H-7}" text-anchor="middle">${d.m.slice(0,4)}</text></g>`;
+  });
+  const pts=datos.map((d,i)=>[izq+col*i+col/2,y(d.b)]);
+  s+=`<polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="#e0a100" stroke-width="2" pointer-events="none"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="#e0a100" stroke-width="2" pointer-events="none"/>`).join("");
+  return `<p class="b">Ganancias y gastos por mes (MXN)</p><div class="leyenda"><span><i style="background:#5470c6"></i>Ganancias</span><span><i style="background:#91cc75"></i>Gastos</span><span><i style="background:#e0a100"></i>Balance</span></div>
+    <div class="grafica"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-size="11" fill="#6b7280" role="img" aria-label="Ganancias, gastos y balance por mes">${s}</svg></div>`;
+}
+function tarjetaTope(tit,etq,valor,act,cuerpo){
+  return `<div class="tarjeta"><span class="b">${tit}</span><div class="fila"><div class="crece">${campo(etq,act,valor==null?"":valor/100,`id="${act}" type="number" min="0" step="0.01"`)}</div>
+    <button class="chico" data-act="${act}">Guardar</button>${valor!=null?`<button class="plano chico neg" data-act="quitar-${act}">Quitar</button>`:""}</div>${cuerpo}</div>`;
+}
+function tarjetaMeta(m){
+  const meta=S.config.meta; let c='<span class="sm gris">Aún no has definido una meta mensual</span>';
+  if(meta!=null){const falta=Math.max(meta-gananciaDelMes(m),0);
+    c=falta===0?`<span class="b verde">¡Meta de ${titulo(m)} alcanzada! (${dinero(meta)} MXN)</span>`:`<span>Te faltan ${dinero(falta)} MXN para tu meta de ${dinero(meta)} MXN en ${titulo(m)}</span>`}
+  return tarjetaTope("Meta mensual","Meta de ganancias (MXN)",meta,"meta",c);
+}
+function dibujarGestion(){
+  const meses=mesesGestion(), h=$("#h-gestion");
+  if(!meses.length){h.innerHTML='<p class="gris">Aún no hay pagos ni gastos registrados</p>'+tarjetaMeta(mesHoy());return}
+  if(!meses.includes(mesGestion)) mesGestion=meses[0];
+  const m=mesGestion, ant=mesAnterior(m), bal=balanceDelMes(m), dif=bal-balanceDelMes(ant), max=S.config.maximo, d=desglose(m);
+  let cMax='<span class="sm gris">Aún no has definido un gasto máximo mensual</span>';
+  if(max!=null){const margen=max-gastoDelMes(m);
+    cMax=margen>=0?`<span>Te quedan ${dinero(margen)} MXN por gastar de tu máximo de ${dinero(max)} MXN en ${titulo(m)}</span>`:`<span class="b rojo">Te pasaste por ${dinero(-margen)} MXN de tu máximo de ${dinero(max)} MXN en ${titulo(m)}</span>`}
+  const fila=x=>`<p>${titulo(x)}: ganancias ${dinero(gananciaDelMes(x))}, gastos ${dinero(gastoDelMes(x))}, balance ${dinero(balanceDelMes(x))}</p>`;
+  const cob=cobradasEn(m), metodos=new Map();
+  cob.forEach(c=>{const k=c.metodo_pago||"Sin especificar";metodos.set(k,(metodos.get(k)||0)+montoMxn(c))});
+  const bloque=(enc,periodo,v)=>`<div class="col crece"><span class="sb">${enc}</span>${!v.variantes.length?`<span class="sm gris">Sin comisiones registradas en este ${periodo}</span>`:
+    v.variantes.map(([l,n,c])=>`<span>${l}. ${n}: ${c}</span>`).join("")+`<span class="sm gris">Por producto: ${v.productos.map(([,n,c])=>`${n} ${c}`).join(" · ")}</span>`}</div>`;
+  h.innerHTML=grafica([...meses].reverse())+alternador(meses.map(x=>[x,titulo(x)]),m,"mes-gestion")+
+  `<div><p>Ganancia del mes: ${dinero(gananciaDelMes(m))} MXN</p><p>Gastos del mes: ${dinero(gastoDelMes(m))} MXN</p>
+   <p class="b ${bal>0?"verde":bal<0?"rojo":"gris"}">Balance del mes: ${dinero(bal)} MXN</p></div>
+  ${tarjetaMeta(m)}${tarjetaTope("Gasto máximo mensual","Gasto máximo (MXN)",max,"maximo",cMax)}
+  <div><p class="b">Comparación con ${titulo(ant)}</p>${fila(m)}${fila(ant)}
+   <p>Diferencia: ${dif>0?"+":""}${dinero(dif)} MXN · ${dif>0?"Ganaste más que el mes anterior":dif<0?"Ganaste menos que el mes anterior":"Igual que el mes anterior"}</p></div>
+  <div><p class="b">Desglose de gastos</p>${d.total===0?'<p class="sm gris">No hay gastos registrados en este mes</p>':
+   `<p>Fijos: ${dinero(d.fijos)} (${d.pf} %)</p><p>Personales: ${dinero(d.personales)} (${d.pp} %)</p><p>Impuestos: ${dinero(d.impuestos)} (${d.pi} %)</p>`}</div>
+  <div><p>Por método de pago:</p>${[...metodos].map(([k,v])=>`<p>${k}: ${dinero(v)}</p>`).join("")}</div>
+  <div><p>Pagos recibidos:</p>${cob.map(c=>`<p>${c.fecha_pago} &nbsp;${esc(c.nombre)} (${esc(c.cliente)}) &nbsp;${dinero(montoMxn(c))}</p>`).join("")}</div>
+  <div class="tarjeta"><span class="b">Lo más vendido</span><div class="fila arriba">${bloque(titulo(m),"mes",masVendidos(m))}${bloque("Todo "+m.slice(0,4),"año",masVendidos(m.slice(0,4)))}</div></div>`;
+}
+
+/* ---------- Sección Clientes ---------- */
+function dibujarClientes(){
+  $("#cl-tipos").innerHTML=TIPOS_CLIENTE.map(t=>`<button type="button" class="${t===tipoCliente?"activo":""}" data-act="tipo" data-v="${t}">${t}</button>`).join("");
+  const fs=directorio(tipoCliente,$("#cl-orden").value,$("#cl-buscar").value), h=$("#h-clientes");
+  if(!fs.length){h.innerHTML='<p class="gris">No hay clientes que coincidan</p>';return}
+  const abiertas=new Set([...h.querySelectorAll("details[open]")].map(d=>d.dataset.c));
+  h.innerHTML=`<p class="gris">${fs.length} ${fs.length===1?"cliente":"clientes"} · Recibido: ${dinero(suma(fs,f=>f.recibido))} MXN · Impuestos: ${dinero(suma(fs,f=>f.impuestos))}</p>`+
+  fs.map(f=>{const n=f.comisiones.length;return `<div class="tarjeta">
+    <div class="fila entre arriba"><div class="col"><span class="lg b">${esc(f.nombre)}</span><span class="sm gris">${esc(f.contacto)}</span><span class="sm">Pago: ${f.metodos.join(", ")||"Sin especificar"} · Moneda: ${f.monedas.join(", ")||"—"}</span></div>
+    <div class="col der" style="gap:.2rem"><span class="etiqueta">${f.tipo}</span><span class="sm gris">${n} ${n===1?"comisión":"comisiones"}</span><button class="plano chico" data-act="contacto" data-v="${esc(f.nombre)}">Editar contacto</button></div></div>
+    <hr style="width:100%;border:0;border-top:1px solid #e5e7eb;margin:0">
+    <div class="rejilla"><span>Pagado</span><span>${montos(f.pagado)}</span><span>Recibido</span><span>${dinero(f.recibido)} MXN</span><span>Impuestos</span><span>−${dinero(f.impuestos)} (${S.config.tasa} %)</span>
+    <b>Neto</b><b>${dinero(f.neto)} MXN</b>${Object.keys(f.debe).length?`<span class="ambar">Te debe</span><span class="ambar">${montos(f.debe)}</span>`:""}</div>
+    ${n?`<details data-c="${esc(f.nombre)}" ${abiertas.has(f.nombre)?"open":""}><summary>Ver comisiones</summary>${f.comisiones.map(c=>`<div class="fila entre sm ${c.estado}" style="padding:.15rem .5rem;border-radius:4px;margin-top:.2rem">
+      <span class="xs gris">#${c.folio}</span><span class="crece">${esc(c.nombre)}</span><span class="gris">${ESTADOS[c.estado]}</span><span>${dinero(c.precio,c.moneda)}${pagada(c)?" ✓":""}</span></div>`).join("")}</details>`
+    :'<span class="sm gris">Sin comisiones registradas</span>'}</div>`}).join("");
+}
+
+/* ---------- Diálogos ---------- */
+let alConfirmar=null;
+function abrir(cuerpo,etiqueta,accion,peligro){
+  $("#dialogo").innerHTML=`<form id="f-dialogo" class="col" style="gap:.6rem" autocomplete="off" novalidate>${cuerpo}
+    <div class="fila"><button type="button" class="plano" data-act="cerrar">Cancelar</button><button class="${peligro?"neg":""}">${etiqueta}</button></div></form>`;
+  alConfirmar=accion; $("#velo").hidden=false;
+  return $("#f-dialogo");
+}
+const cerrar=()=>{$("#velo").hidden=true};
+const nota=t=>`<span class="xs gris">${t}</span>`;
+
+function dialogoPago(c){
+  abrir(`<span>¿Cuándo pagó ${esc(c.cliente)} "${esc(c.nombre)}"?</span>${campo("Fecha de pago","fecha",hoy(),'type="date"')}${lista("Método de pago","metodo",opciones(METODO_PAGO,"",""))}
+    ${c.moneda!=="MXN"?campo("Tipo de cambio de ejemplo","tc",TC_EJEMPLO)+nota("La app real usa el tipo de cambio del DOF del día anterior al pago"):""}`,"Confirmar",f=>{
+    const fecha=validarFechaPago(f.elements.fecha.value)||falla("Falta la fecha de pago");
+    Object.assign(buscar(c.folio),datosDePago(c.precio,c.moneda,fecha,f.elements.metodo.value,f.elements.tc?.value));
+    return [`#${c.folio} marcada como pagada`,"positive"];
+  });
+}
+function dialogoEditar(c){
+  const pg=pagada(c);
+  const f=abrir(`<span>Editar #${c.folio}</span>${camposComision(c)}${campo("Fecha límite (opcional)","limite",c.fecha_limite||"",'type="date"')}
+    ${pg?nota("Ya está pagada: quita el pago para cambiar precios, cantidad o moneda")+campo("Fecha de pago","pago",c.fecha_pago,'type="date"')+lista("Método de pago","metodo",opciones(METODO_PAGO,c.metodo_pago,""))
+      +(c.moneda!=="MXN"?campo("Tipo de cambio (si cambias la fecha de pago)","tc",c.tipo_cambio):""):""}`,"Guardar",f=>{
+    const v=n=>f.elements[n].value, x=buscar(c.folio), precios=leerPrecios(f).map(p=>aCentavos(p));
+    validarContacto(v("plataforma"),v("contacto"));
+    const [nombre,cliente]=validarDatos(v("nombre"),v("cliente"),v("producto"),v("variante"),v("moneda"),precios);
+    let pago={};
+    if(pg){
+      const fecha=validarFechaPago(v("pago"))||falla("Falta la fecha de pago");
+      if(fecha!==x.fecha_pago) pago=datosDePago(x.precio,x.moneda,fecha,v("metodo"),f.elements.tc?.value);
+      else if((v("metodo")||null)!==x.metodo_pago){if(!METODO_PAGO.includes(v("metodo"))) falla("Elige el método de pago");pago={metodo_pago:v("metodo")}}
+    }
+    Object.assign(x,{nombre,cliente,producto:v("producto"),variante:v("variante"),precios,moneda:v("moneda"),fecha_limite:v("limite")||null,precio:total(precios,x.extras)},pago);
+    const g=impuestoRegistrado(x.folio);
+    if(g&&pagada(x)){const marca=`#${x.folio} - `,i=g.concepto.indexOf(marca);if(i>=0) g.concepto=g.concepto.slice(0,i+marca.length)+x.nombre;g.fecha=x.fecha_pago}
+    guardarContacto(cliente,v("plataforma"),v("contacto"));
+    return [`#${c.folio} actualizada`,"positive"];
+  });
+  dibujarPrecios(f,c.precios.map(p=>(p/100).toString()),!pg);
+  if(pg){f.elements.moneda.disabled=true;f.elements.cantidad.disabled=true}
+}
+function dialogoExtra(c,i){
+  const a=i!=null?c.extras[i]:{nombre:"",tipo:"fijo",valor:null,veces:1};
+  const valor=a.valor==null?"":a.tipo==="fijo"?a.valor/100:a.valor;
+  abrir(`<span>Costo extra para "${esc(c.nombre)}" (se suma a cada ${UNIDAD[c.producto][0]})</span>${campo("Nombre (ej. Personaje extra)","nombre",a.nombre)}
+    ${lista("Tipo","tipo",opciones(TIPOS_EXTRA,a.tipo))}${campo(`Monto (${c.moneda}) o porcentaje`,"valor",valor,'type="number" min="0"')}${campo("Veces (c/u)","veces",a.veces,'type="number" min="1" step="1"')}`,
+    i!=null?"Guardar":"Agregar",f=>{
+    const tipo=f.elements.tipo.value; let v=Number(f.elements.valor.value||0);
+    if(tipo==="fijo") v=aCentavos(v); else if(!Number.isInteger(v)) falla("El porcentaje debe ser un número entero");
+    const e=nuevoExtra(f.elements.nombre.value,tipo,v,parseInt(f.elements.veces.value||0,10));
+    cambiarExtras(c.folio,l=>{if(i!=null) l[i]=e; else l.push(e)});
+  });
+}
+function dialogoContacto(nombre){
+  abrir(`<span>Contacto de ${esc(nombre)}</span>${campo("Cliente","nombrec",nombre,"readonly")}${camposContacto(S.contactos[claveDe(nombre)])}`,"Guardar",f=>{
+    guardarContacto(nombre,f.elements.plataforma.value,f.elements.contacto.value);
+    return [`Contacto de ${nombre} guardado`,"positive"];
+  });
+}
+function dialogoEliminar(c){
+  const g=impuestoRegistrado(c.folio);
+  abrir(`<span>¿Eliminar "${esc(c.nombre)}" (#${c.folio})?</span>${nota("Se borra por completo y no se puede deshacer. Si la comisión sí existió pero no se hizo, mejor cámbiala a Cancelado.")}
+    ${g?nota(`También se borrará su impuesto registrado en Gastos (#${g.folio}).`):""}`,"Eliminar",()=>{
+    S.comisiones=S.comisiones.filter(x=>x.folio!==c.folio);quitarImpuesto(c.folio);return [`#${c.folio} eliminada`];
+  },true);
+}
+function dialogoGasto(g){
+  abrir(`<span>Editar gasto #${g.folio}</span>${campo("Concepto del gasto","concepto",g.concepto)}${campo("Monto (MXN)","monto",g.monto/100,'type="number" min="0" step="0.01"')}${campo("Fecha del gasto","fecha",g.fecha,'type="date"')}`,"Guardar",f=>{
+    const monto=aCentavos(f.elements.monto.value,"monto"), fecha=f.elements.fecha.value, concepto=validarGasto(f.elements.concepto.value,monto,fecha);
+    Object.assign(S.gastos.find(x=>x.folio===g.folio),{concepto,monto,fecha});
+    mesGastos=fecha.slice(0,7);return [`Gasto #${g.folio} actualizado`,"positive"];
+  });
+}
+function dialogoFijo(x){
+  abrir(`<span>Editar gasto fijo "${esc(x.concepto)}"</span>${campo("Concepto del gasto","concepto",x.concepto)}${campo("Monto mensual (MXN)","monto",x.monto/100,'type="number" min="0" step="0.01"')}
+    ${campo("Día de cobro (1 a 31)","dia",x.dia,'type="number" min="1" max="31" step="1"')}<label class="check"><input type="checkbox" name="generados">Aplicar también a los ${cargosDeFijo(x.folio).length} cargos ya generados</label>
+    ${nota("Si no la marcas, el cambio solo aplica a los meses que vienen")}`,"Guardar",f=>{
+    const monto=aCentavos(f.elements.monto.value,"monto"), dia=parseInt(f.elements.dia.value||0,10), concepto=validarFijo(f.elements.concepto.value,monto,dia);
+    Object.assign(S.fijos.find(y=>y.folio===x.folio),{concepto,monto,dia});
+    if(f.elements.generados.checked) cargosDeFijo(x.folio).forEach(g=>Object.assign(g,{concepto,monto,fecha:fechaEnMes(g.fecha.slice(0,7),dia)}));
+    return [`Gasto fijo "${concepto}" actualizado`,"positive"];
+  });
+}
+
+/* ---------- Navegación y eventos ---------- */
+function dibujar(){
+  aplicarFijos(); guardar();
+  $("#dl-clientes").innerHTML=nombresClientes().map(n=>`<option value="${esc(n)}">`).join("");
+  ({comisiones:dibujarComisiones,gastos:dibujarGastos,gestion:dibujarGestion,clientes:dibujarClientes})[seccion]();
+}
+function mostrar(s){
+  seccion=s;
+  for(const n of ["comisiones","gastos","gestion","clientes"]) $("#s-"+n).hidden=n!==s;
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("contorno",b.dataset.ir!==s));
+  dibujar();
+}
+function hacer(f){if(intentar(()=>{const r=f();if(r) avisar(...r)})) dibujar()}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.ir){mostrar(b.dataset.ir);try{history.replaceState(null,"","#"+b.dataset.ir)}catch(x){}return}
+  const a=b.dataset.act, f=b.dataset.f, v=b.dataset.v; if(!a) return;
+  const gasto=()=>S.gastos.find(g=>g.folio===f), fijo=()=>S.fijos.find(x=>x.folio===f);
+  const acciones={
+    cerrar,
+    reiniciar:()=>abrir("<span>¿Reiniciar la demo?</span>"+nota("Se borran tus cambios y vuelven los datos de ejemplo."),"Reiniciar",()=>{sembrar();mesVisible=mesGastos=mesGestion=null;tipoCliente="Todos";montarRegistro();return ["Demo reiniciada","positive"]}),
+    mes:()=>{mesVisible=v;dibujar()}, "mes-gasto":()=>{mesGastos=v;dibujar()}, "mes-gestion":()=>{mesGestion=v;dibujar()}, tipo:()=>{tipoCliente=v;dibujar()},
+    dias:()=>hacer(()=>{const n=Number($("#dias").value);if(!Number.isInteger(n)||n<0||n>365||$("#dias").value==="") falla("Los días de anticipación deben ser un entero entre 0 y 365");S.config.dias=n;return [`Te avisaré con ${n} días de anticipación`,"positive"]}),
+    tasa:()=>hacer(()=>{const n=Number($("#tasa").value);if(!(n>0&&n<=100)) falla("El porcentaje de impuesto debe ser mayor a 0 y máximo 100 %");S.config.tasa=Math.round(n*100)/100;return [`Tasa de impuesto actualizada a ${S.config.tasa}%`,"positive"]}),
+    meta:()=>hacer(()=>{const n=aCentavos($("#meta").value,"monto");if(n<=0) falla("La meta mensual debe ser mayor a 0");S.config.meta=n;return [`Meta mensual guardada: ${dinero(n)} MXN`,"positive"]}),
+    "quitar-meta":()=>hacer(()=>{S.config.meta=null;return ["Meta mensual eliminada"]}),
+    maximo:()=>hacer(()=>{const n=aCentavos($("#maximo").value,"monto");if(n<=0) falla("El gasto máximo mensual debe ser mayor a 0");S.config.maximo=n;return [`Gasto máximo mensual guardado: ${dinero(n)} MXN`,"positive"]}),
+    "quitar-maximo":()=>hacer(()=>{S.config.maximo=null;return ["Gasto máximo mensual eliminado"]}),
+    pagar:()=>dialogoPago(buscar(f)), editar:()=>dialogoEditar(buscar(f)), eliminar:()=>dialogoEliminar(buscar(f)),
+    extra:()=>dialogoExtra(buscar(f),b.dataset.i!=null?+b.dataset.i:null),
+    "quitar-extra":()=>hacer(()=>cambiarExtras(f,l=>l.splice(+b.dataset.i,1))),
+    "quitar-pago":()=>hacer(()=>{const g=impuestoRegistrado(f);Object.assign(buscar(f),SIN_PAGO);quitarImpuesto(f);return [`#${f} regresó a por cobrar`+(g?` y se quitó su impuesto de Gastos (#${g.folio})`:"")]}),
+    "reg-impuesto":()=>hacer(()=>[`Impuesto registrado en gastos (#${registrarImpuesto(f).folio})`,"positive"]),
+    "editar-gasto":()=>dialogoGasto(gasto()),
+    "eliminar-gasto":()=>{const g=gasto();abrir(`<span>¿Eliminar el gasto "${esc(g.concepto)}" (#${g.folio})?</span>${nota("Se borra por completo y no se puede deshacer.")}`,"Eliminar",()=>{S.gastos=S.gastos.filter(x=>x.folio!==f);return [`Gasto #${f} eliminado`]},true)},
+    "editar-fijo":()=>dialogoFijo(fijo()),
+    "parar-fijo":()=>hacer(()=>{fijo().activo=false;return [`"${fijo().concepto}" ya no se repetirá en los próximos meses`]}),
+    "eliminar-fijo":()=>{const x=fijo();abrir(`<span>¿Eliminar el gasto fijo "${esc(x.concepto)}"?</span>${nota("Ya no se repetirá y no se puede deshacer.")}<label class="check"><input type="checkbox" name="generados">Borrar también sus ${cargosDeFijo(f).length} cargos ya generados</label>`,"Eliminar",form=>{
+      S.fijos=S.fijos.filter(y=>y.folio!==f);if(form.elements.generados.checked) S.gastos=S.gastos.filter(g=>g.folio_fijo!==f);return [`Gasto fijo "${x.concepto}" eliminado`]},true)},
+    contacto:()=>dialogoContacto(v)
+  };
+  acciones[a]?.();
+});
+document.addEventListener("change",e=>{
+  const t=e.target;
+  eventosFormulario(e);
+  if(t.classList.contains("estado")) hacer(()=>{buscar(t.dataset.f).estado=t.value});
+  else if(t.classList.contains("criterio")) hacer(()=>{S.config.criterio=t.value});
+  else if(t.classList.contains("pestana")) hacer(()=>{S.config.pestanas[t.value]=t.checked});
+  else if(t.classList.contains("tiempo")&&t.value.trim()!==formatoTiempo(buscar(t.dataset.f).tiempo))
+    hacer(()=>{buscar(t.dataset.f).tiempo=aMinutos(t.value);return [`Tiempo de #${t.dataset.f} guardado`]});
+  else if(t.id==="cl-orden") dibujar();
+});
+document.addEventListener("input",e=>{
+  if(e.target.id==="cl-buscar") dibujarClientes();
+  else if(e.target.name==="cantidad"||e.target.name==="cliente"||e.target.name==="pago") eventosFormulario(e);
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape") cerrar()});
+document.addEventListener("submit",e=>{
+  e.preventDefault();
+  const f=e.target;
+  if(f.id==="f-comision") return enviarComision(f);
+  if(f.id==="f-dialogo"){ if(intentar(()=>{const r=alConfirmar(f);if(r) avisar(...r)})){cerrar();dibujar()} return }
+  if(f.id==="f-gasto"){
+    let g, mes;
+    const ok=intentar(()=>{
+      const monto=aCentavos(f.elements.monto.value,"monto"), fecha=f.elements.fecha.value, concepto=validarGasto(f.elements.concepto.value,monto,fecha);
+      mes=fecha.slice(0,7);
+      if(f.elements.fijo.checked){
+        const p=nuevaPlantilla(concepto,monto,+fecha.slice(8),mes); aplicarFijos();
+        g=cargosDeFijo(p.folio).find(x=>x.fecha.startsWith(mes))||p;
+      } else g=nuevoGasto({concepto,monto,fecha});
+    });
+    if(!ok) return;
+    mesGastos=mes; f.reset(); f.elements.fecha.value=hoy();
+    avisar(`Gasto registrado con folio ${g.folio}`,"positive"); dibujar();
+  }
+});
+
+cargar();
+montarRegistro();
+$("#f-gasto").elements.fecha.value=hoy();
+const inicial=location.hash.slice(1);
+mostrar(["gastos","gestion","clientes"].includes(inicial)?inicial:"comisiones");
+const nAlertas=proximas().length;
+if(nAlertas) setTimeout(()=>avisar(`Tienes ${nAlertas} ${nAlertas===1?"comisión":"comisiones"} con fecha límite próxima o vencida`,"warning"),500);
+</script>
+</body>
+</html>
